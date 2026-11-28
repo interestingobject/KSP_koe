@@ -33,7 +33,11 @@ namespace KerbalOverEngineering.Options
             new Reference("Waterfall", "0.11.1", "Waterfall/Waterfall.version"),
             new Reference("EVE", "3.1.0", "EnvironmentalVisualEnhancements/EnvironmentalVisualEnhancements.version"),
             new Reference("ParallaxContinued", "1.1.0", "ParallaxContinued/ParallaxContinued.version"),
-            new Reference("Firefly", "1.0.6", "Firefly/Firefly.version")
+            new Reference("Firefly", "1.0.6", "Firefly/Firefly.version"),
+            new Reference("KronalVesselViewer", "0.1.2", null, "KronalUtils"),
+            new Reference("PersistentThrust", "1.7.5", null, "PersistentThrust"),
+            new Reference("SpaceDust", "0.5.4", null, "SpaceDust"),
+            new Reference("CryoTanks", "0.2.1", null, "SimpleBoiloff")
         };
 
         [Serializable]

@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/rockmeowstar/ksp_koe/releases/tag/0.16.4"><img src="https://img.shields.io/badge/release-0.16.4-8b5cf6?style=flat-square" alt="Release 0.16.4"></a>
   <img src="https://img.shields.io/badge/KSP-1.12.5-64748b?style=flat-square" alt="KSP 1.12.5">
-  <img src="https://img.shields.io/badge/Feature_flags-78-14b8a6?style=flat-square" alt="78 feature flags">
+  <img src="https://img.shields.io/badge/Feature_flags-84-14b8a6?style=flat-square" alt="84 feature flags">
   <img src="https://img.shields.io/badge/Local_checks-verified_2026--11--08-22c55e?style=flat-square" alt="Local validation snapshot: November 8, 2026">
   <a href="#ai-disclosure"><img src="https://img.shields.io/badge/AI_code-39%25_estimated-8b5cf6?style=flat-square" alt="Estimated AI-generated code: 39%"></a>
   <a href="#ai-disclosure"><img src="https://img.shields.io/badge/AI_tests-80%25_estimated-a78bfa?style=flat-square" alt="Estimated AI-generated tests: 80%"></a>
@@ -26,7 +26,9 @@
   <a href="https://github.com/rockmeowstar/ksp_koe/issues">Report an issue</a>
 </p>
 
-KOE optimizes loading, resource handling, scene updates and rendering in KSP and supported mods. It combines **78 individually configurable options across 40 modules**. Frame generation is optional and disabled by default; most features do not require an NVIDIA GPU.
+KOE optimizes loading, resource handling, scene updates and rendering in KSP and supported mods. It combines **84 individually configurable options across 46 modules**. Frame generation is optional and disabled by default; most features do not require an NVIDIA GPU.
+
+**Unreleased** adds six options that return the unchanged stock or mod result with less work: radiator counts reused within a physics step, repeated terrain-height samples, KronalVesselViewer ship bounds during craft loading and undo, allocation-free PersistentThrust queries, reused SpaceDust particle lists and cached CryoTanks status texts. See [release notes](RELEASE_NOTES.md).
 
 **0.16.4** extends the wet foliage and atmosphere horizon fixes to the newer EVE and Scatterer shaders. The Stock tab now explains the FPS cost of physics catch-up and warp precision.
 
@@ -70,11 +72,12 @@ Windows x64 / KSP 1.12.5 is the tested platform. D3D11 modules require their res
 
 | Area | Examples |
 |---|---|
-| Stock KSP | Asset preparation, resource/delta-v lookups, staging and EVA lists, terrain work, full-rate visible portraits |
+| Stock KSP | Asset preparation, resource/delta-v lookups, staging and EVA lists, terrain work, full-rate visible portraits, radiator counts, repeated terrain-height samples |
 | KSPCommunityFixes | Early DLC LZ4 preparation, experimental GPU drag-cube reduction, skipping redundant collision-state changes |
 | EVE / Parallax Continued | Repeated cloud/material work and supported texture/terrain preparation paths |
 | FAR / FreeIVA / Waterfall / Firefly | Renderer and collider lookups, refresh traversal, redundant calls and inactive-effect work |
 | Rendering | Deferred light integration and optional frame interpolation with quality/deadline checks |
+| KronalVesselViewer / PersistentThrust / SpaceDust / CryoTanks | Exceptions on destroyed root parts, per-frame query and list allocations, repeated status-text formatting |
 
 The 0.15.8 defaults enable `Stock.DeltaVResetIndex`, `Rendering.RustShaderSubmission` and `EVE.CloudShaderPacking`; `EVE.CloudPassFusion` requires the last option. Existing configs keep their choices and missing keys remain off: enable the desired keys manually or back up and remove `Options.cfg` to regenerate supported defaults.
 
@@ -222,6 +225,12 @@ The badge above records the **latest local validation snapshot**, not a continuo
 | [Flight UI](tests/FlightUiLifetimeTests.cs) | 274 IL checks passed | Supported scene-cleanup callback shape; lifetime behavior checked separately in game |
 | [Planet readiness](tests/Test-PlanetLaunchReadiness.ps1) | 5,287 IL/predicate checks passed | Loader ownership and readiness predicates; not universal content-parity proof |
 | [Scatterer](tests/ScattererScreenCopyTests.cs) | 1,000 requests; one command build | Invalidation, cleanup and command parity; 100 shadow-buffer recreations also checked |
+| [Radiator count](tests/Test-RadiatorCount.ps1) | 174 IL checks passed | Stock counting loop located and replaced without branches into it; count equality audited in game with `KOE_RADIATOR_COUNT_AUDIT=1` |
+| [PQS altitude](tests/Test-PqsAltitude.ps1) | 4 IL checks passed | One surface sample, no state written; value equality audited in game with `KOE_PQS_ALTITUDE_AUDIT=1` |
+| [KVV ship bounds](tests/Test-KvvShipBounds.ps1) | 7 checks passed | Reviewed KronalUtils build; skipped only where the original throws before writing `shipBounds` |
+| [PersistentThrust queries](tests/Test-PersistentThrustQueries.ps1) | 86,332 checks passed | Results and exceptions compared bit for bit with UniLinq over arrays, lists, queues and other sources, including NaN and infinities; 28 installed call sites rewritten |
+| [SpaceDust particles](tests/Test-SpaceDustParticles.ps1) | 5 checks passed | Only the list construction changes; two non-retaining callers |
+| [CryoTanks status](tests/Test-CryoTanksStatus.ps1) | 160,005 checks passed | Cached number texts equal `double.ToString("F2")` in four cultures; localized texts checked in game |
 
 These numbers count checks, cases or keys as labelled—not separate test files or coverage percentages. **Line/branch coverage has not been measured.**
 
@@ -250,6 +259,12 @@ Use Windows PowerShell with a local KSP installation. Native GPU checks require 
 .\tests\Test-Compatibility.ps1 -GamePath "D:\Games\Kerbal Space Program"
 .\tests\Test-DragReduction.ps1
 .\tests\Test-DlcCache.ps1
+.\tests\Test-RadiatorCount.ps1 -GamePath "D:\Games\Kerbal Space Program"
+.\tests\Test-PqsAltitude.ps1 -GamePath "D:\Games\Kerbal Space Program"
+.\tests\Test-KvvShipBounds.ps1 -GamePath "D:\Games\Kerbal Space Program"
+.\tests\Test-PersistentThrustQueries.ps1 -GamePath "D:\Games\Kerbal Space Program"
+.\tests\Test-SpaceDustParticles.ps1 -GamePath "D:\Games\Kerbal Space Program"
+.\tests\Test-CryoTanksStatus.ps1 -GamePath "D:\Games\Kerbal Space Program"
 ```
 
 </details>

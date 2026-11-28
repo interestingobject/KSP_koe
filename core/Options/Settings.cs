@@ -150,6 +150,14 @@ namespace KerbalOverEngineering.Options
                         problem = AssemblyProblem("FerramAerospaceResearch") ?? FileProblem("GameData/FerramAerospaceResearch/Plugins/FerramAerospaceResearch.dll", "cef968a7378b8a5a31fd3cfa3e5cf72fdca8c46248f8fe4280e56b42d8277fd5");
                         if (problem != null) return problem;
                         goto case "Native";
+                    case "KronalVesselViewer":
+                        return AssemblyProblem("KronalUtils", "70cef753-f3ec-4403-8eae-a048c3397261");
+                    case "PersistentThrust":
+                        return AssemblyProblem("PersistentThrust", "2fe691b0-0504-41e2-9bea-f318f8f9b290");
+                    case "SpaceDust":
+                        return AssemblyProblem("SpaceDust", "4258eaad-b1df-4e0b-910c-d13847f31a48");
+                    case "CryoTanks":
+                        return AssemblyProblem("SimpleBoiloff", "17f51f93-a37c-4290-8817-916a6aa54694");
                     case "FreeIva":
                         return AssemblyProblem("FreeIva", "44f85c42-e554-4c92-842c-629cde208456");
                     case "KSPCF":

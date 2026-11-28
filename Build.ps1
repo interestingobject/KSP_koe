@@ -175,6 +175,18 @@ $modules = @(
         Types = 'KoeStageDeltaV.Bootstrap'
     },
     @{
+        Path = 'stock/RadiatorCountFix'
+        Name = 'KoeRadiatorCount'
+        Keys = 'Stock.RadiatorCountReuse'
+        Types = 'KoeRadiatorCount.Bootstrap'
+    },
+    @{
+        Path = 'stock/PqsAltitudeFix'
+        Name = 'KoePqsAltitude'
+        Keys = 'Stock.PqsAltitudeMemo'
+        Types = 'KoePqsAltitude.Bootstrap'
+    },
+    @{
         Path = 'mod/FerramAerospaceResearch/EventPathFix'
         Name = 'KoeFarEventPath'
         Keys = 'FAR.RendererInitDispatch,FAR.HitSortBuffers,FAR.FairingLifecycle,FAR.ColliderOwnerIndex,FAR.RustRendererFilter,FAR.RustRendererSetup,FAR.ExposurePoolReset'
@@ -243,6 +255,30 @@ $modules = @(
         Name = 'FireflyIdleFix'
         Keys = 'Firefly.ZeroStrengthGate,Firefly.DepthLighting,Firefly.GlobalCommandDedup'
         Types = 'FireflyIdleFix.Bootstrap'
+    },
+    @{
+        Path = 'mod/KronalVesselViewer/ShipBoundsGuard'
+        Name = 'KoeKvvShipBounds'
+        Keys = 'KronalVesselViewer.ShipBoundsGuard'
+        Types = 'KoeKvvShipBounds.Bootstrap'
+    },
+    @{
+        Path = 'mod/PersistentThrust/QueryAllocations'
+        Name = 'KoePersistentThrustQueries'
+        Keys = 'PersistentThrust.QueryAllocations'
+        Types = 'KoePersistentThrustQueries.Bootstrap'
+    },
+    @{
+        Path = 'mod/SpaceDust/ParticleListReuse'
+        Name = 'KoeSpaceDustParticles'
+        Keys = 'SpaceDust.ParticleListReuse'
+        Types = 'KoeSpaceDustParticles.Bootstrap'
+    },
+    @{
+        Path = 'mod/CryoTanks/StatusTextCache'
+        Name = 'KoeCryoTanksStatus'
+        Keys = 'CryoTanks.StatusTextCache'
+        Types = 'KoeCryoTanksStatus.Bootstrap'
     },
     @{
         Path = 'mod/EnvironmentalVisualEnhancements/ShaderCorrectionGuards'
