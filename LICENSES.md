@@ -24,12 +24,18 @@ FlightUiLifetimeFix - MIT
 PlanetLaunchReadinessFix - MIT
 DeltaVReadBatchFix - MIT
 StageDeltaVFix - MIT
+RadiatorCountFix - MIT
+PqsAltitudeFix - MIT
 FAR EventPathFix integration - MIT (external FAR runtime not redistributed)
 FreeIVA RefreshFix integration - MIT (external FreeIVA runtime not redistributed)
 KSPCommunityFixes CollisionStateFix integration - MIT (external KSPCF runtime not redistributed)
 KSPCommunityFixes DragReductionFix integration and native compute plugin - MIT (external KSPCF runtime not redistributed)
 KSPCommunityFixes EarlyDlcCacheFix integration - MIT (external KSPCF runtime not redistributed)
 Waterfall RendererIndexFix integration - MIT (external Waterfall runtime not redistributed)
+KronalVesselViewer ShipBoundsGuard integration - MIT (external KronalVesselViewer runtime not redistributed)
+PersistentThrust QueryAllocations integration - MIT (external PersistentThrust runtime not redistributed)
+SpaceDust ParticleListReuse integration - MIT (external SpaceDust runtime not redistributed)
+CryoTanks StatusTextCache integration - MIT (external CryoTanks runtime not redistributed)
 EVE CloudLoopFix and Rust coverage kernel - MIT (Rust compiler support: MIT; see licenses/Rust-MIT.txt)
 EVE CurveBakeFix - MIT
 EVE ShaderCorrectionGuards - MIT (MinHook/HDE: BSD-2-Clause)

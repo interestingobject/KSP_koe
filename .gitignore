@@ -21,6 +21,12 @@
 /artifacts/cloud-map-production/
 /artifacts/cloud-fusion-tests/
 /artifacts/submission-tests/
+/artifacts/radiator-count-tests/
+/artifacts/pqs-altitude-tests/
+/artifacts/kvv-ship-bounds-tests/
+/artifacts/persistent-thrust-query-tests/
+/artifacts/spacedust-particle-tests/
+/artifacts/cryotanks-status-tests/
 *.obj
 *.pdb
 *.ilk

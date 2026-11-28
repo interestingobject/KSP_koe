@@ -111,6 +111,8 @@ namespace KerbalOverEngineering.Options
                 case "FAR": return names.Contains("FerramAerospaceResearch");
                 case "FreeIva": return names.Contains("FreeIva");
                 case "Scatterer": return names.Contains("scatterer");
+                case "KronalVesselViewer": return names.Contains("KronalUtils");
+                case "CryoTanks": return names.Contains("SimpleBoiloff");
                 default: return names.Any(n => string.Equals(n, group, StringComparison.OrdinalIgnoreCase));
             }
         }

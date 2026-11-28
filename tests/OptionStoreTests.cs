@@ -19,9 +19,9 @@ static class OptionStoreTests
         try
         {
             Check(
-                Catalog.Features.Length == 78
-                && Catalog.Features.Select(f => f.Key).Distinct().Count() == 78,
-                "The option catalog must contain 78 distinct feature keys."
+                Catalog.Features.Length == 84
+                && Catalog.Features.Select(f => f.Key).Distinct().Count() == 84,
+                "The option catalog must contain 84 distinct feature keys."
             );
             var first = new OptionStore(path, f => f.Group == "EVE" ? "EVE missing" : null);
             Check(first.Enabled("ParallaxContinued.CertifiedMeshReuse"), "Accepted Parallax mesh reuse defaults on when supported");
@@ -40,6 +40,9 @@ static class OptionStoreTests
             Check(first.Enabled("Stock.PhysicsWarpPrecision"), "Physical warp precision defaults on when catch-up is supported");
             Check(!Catalog.Features.Any(f => f.Key == "Stock.AxisGroupParallel" || f.Key == "KSPCommunityFixes.RendererTreeBatch"), "Unaccepted parallel experiments are absent from the release catalog");
             Check(first.Enabled("FAR.ExposurePoolReset") && first.Enabled("Stock.OverlayCameraCleanup") && first.Enabled("Deferred.SsrResourceCleanup"), "Supported lifetime corrections default on");
+            Check(first.Enabled("Stock.RadiatorCountReuse") && first.Enabled("Stock.PqsAltitudeMemo")
+                && first.Enabled("KronalVesselViewer.ShipBoundsGuard") && first.Enabled("PersistentThrust.QueryAllocations")
+                && first.Enabled("SpaceDust.ParticleListReuse") && first.Enabled("CryoTanks.StatusTextCache"), "Same-result optimizations default on when supported");
             Check(first.Enabled("CameraTools.ToolbarLifetime"), "Supported toolbar ownership correction defaults on");
             Check(first.Enabled("Scatterer.ShadowCopyLifetime"), "Conditional shadow resource cleanup defaults on after user acceptance");
             Check(first.Enabled("Scatterer.ScreenCopyReuse"), "Screen-copy reuse defaults on after explicit user acceptance");
