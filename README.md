@@ -207,7 +207,7 @@ The badge above records the **latest local validation snapshot**, not a continuo
 | [Loading budgets](tests/LoadingResourcesTests.cs) | 345 checks passed | Hardware-dependent worker/memory policy |
 | [GPU drag reduction](tests/Test-DragReduction.ps1) | 48 GPU cases passed | Exact integer statistics; render/compute/OM UAV state and counters restored |
 | [DLC cache](tests/Test-DlcCache.ps1) | 13 checks passed | Invalidation, corruption, source replacement and path isolation |
-| [Options](tests/OptionStoreTests.cs) | 75 distinct keys checked | Config creation, preservation, dependencies and recovery |
+| [Options](tests/OptionStoreTests.cs) | 84 distinct keys checked | Config creation, preservation, dependencies and recovery |
 | [Physics catch-up](tests/Test-PhysicsCatchup.ps1) | 920 checks passed | Time-budget, clock and queued-warp logic; offline checks |
 | [Warp precision](tests/Test-PhysicsPrecision.ps1) | 3,214 checks passed | Patch bindings, component timesteps, FAR publication and EVA input; offline checks |
 | [Game assembly compatibility](tests/Test-SettingsCompatibility.ps1) | Passed against the rebuilt options DLL | Different game MVID accepted; missing game, Harmony and Deferred still rejected |
