@@ -30,6 +30,7 @@ namespace KoePqsAltitude
         }
 
         static readonly Dictionary<Vessel, Entry> entries = new Dictionary<Vessel, Entry>();
+        bool attached;
 
         public void Awake()
         {
@@ -50,7 +51,10 @@ namespace KoePqsAltitude
                     throw new NotSupportedException("Vessel.PQSAltitude is already patched");
                 audit = Environment.GetEnvironmentVariable("KOE_PQS_ALTITUDE_AUDIT") == "1";
                 harmony.Patch(target, new HarmonyMethod(typeof(Bootstrap), "Before"), new HarmonyMethod(typeof(Bootstrap), "After"));
+                // AI-generated comment: KSP's EventData rejects static callbacks (it reads the delegate's Target),
+                // so this component stays alive and owns the scene callback.
                 GameEvents.onGameSceneLoadRequested.Add(ClearOnSceneChange);
+                attached = true;
                 Application.quitting += Report;
                 Debug.Log("[KOE PqsAltitude] Repeated terrain height queries reuse the previous result; audit=" + audit);
             }
@@ -58,9 +62,14 @@ namespace KoePqsAltitude
             {
                 harmony.UnpatchAll(Id);
                 Debug.LogError("[KOE PqsAltitude] Disabled: " + error.Message);
+                Destroy(this);
             }
+        }
 
-            Destroy(this);
+        public void OnDestroy()
+        {
+            if (attached)
+                GameEvents.onGameSceneLoadRequested.Remove(ClearOnSceneChange);
         }
 
         internal static MethodInfo Target()
@@ -105,7 +114,7 @@ namespace KoePqsAltitude
             return null;
         }
 
-        static void ClearOnSceneChange(GameScenes scene)
+        void ClearOnSceneChange(GameScenes scene)
         {
             entries.Clear();
         }
