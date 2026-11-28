@@ -32,6 +32,7 @@ namespace KoeRadiatorCount
         }
 
         static readonly Dictionary<Vessel, Memo> memos = new Dictionary<Vessel, Memo>();
+        bool attached;
 
         public void Awake()
         {
@@ -50,7 +51,10 @@ namespace KoeRadiatorCount
                     throw new NotSupportedException("ModuleActiveRadiator.FixedUpdate is already patched");
                 audit = Environment.GetEnvironmentVariable("KOE_RADIATOR_COUNT_AUDIT") == "1";
                 harmony.Patch(target, null, null, new HarmonyMethod(typeof(Bootstrap), "Rewrite"));
+                // AI-generated comment: KSP's EventData rejects static callbacks (it reads the delegate's Target),
+                // so this component stays alive and owns the scene callback.
                 GameEvents.onGameSceneLoadRequested.Add(ClearOnSceneChange);
+                attached = true;
                 Application.quitting += Report;
                 Debug.Log("[KOE RadiatorCount] Radiator counts reused within a physics step; audit=" + audit);
             }
@@ -58,9 +62,14 @@ namespace KoeRadiatorCount
             {
                 harmony.UnpatchAll(Id);
                 Debug.LogError("[KOE RadiatorCount] Disabled: " + error.Message);
+                Destroy(this);
             }
+        }
 
-            Destroy(this);
+        public void OnDestroy()
+        {
+            if (attached)
+                GameEvents.onGameSceneLoadRequested.Remove(ClearOnSceneChange);
         }
 
         internal static void Prepare(MethodInfo target)
@@ -74,7 +83,7 @@ namespace KoeRadiatorCount
                 throw new NotSupportedException(problem);
         }
 
-        static void ClearOnSceneChange(GameScenes scene)
+        void ClearOnSceneChange(GameScenes scene)
         {
             memos.Clear();
         }
