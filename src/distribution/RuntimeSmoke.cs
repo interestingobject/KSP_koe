@@ -18,5 +18,14 @@ if (AppDomain.CurrentDomain.GetAssemblies().Any(assembly => !assembly.IsDynamic 
 if (retail && !System.IO.File.Exists(System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData",
     "KerbalOverEngineering", "PluginData", "RingTiles", "KOE.SharedTextureTiles.dll.bin")))
     throw new InvalidOperationException("The stock cloud and ring tile module was not published.");
+if (retail)
+{
+    string pluginData = System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "KerbalOverEngineering", "PluginData");
+    var cacheFiles = new[] { "SoeTextureCacheD3D11.dll", "stock-render-texture-catalog.tsv", "stock-worker-texture-catalog.tsv",
+        "stock-unobserved-texture-catalog.tsv", "stock-mip-lineage.tsv", "texture-cache-blacklist.txt" };
+    foreach (string file in cacheFiles)
+        if (!System.IO.File.Exists(System.IO.Path.Combine(pluginData, file)))
+            throw new InvalidOperationException("The stock texture cache file was not published: " + file);
+}
 return new { game = Versioning.GetVersionStringWithPrerelease(), unity = Application.unityVersion,
     lane = expected, plugins = active.Select(entry => entry.assembly.GetName().Name).OrderBy(name => name).ToArray() };

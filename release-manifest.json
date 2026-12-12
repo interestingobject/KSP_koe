@@ -1,8 +1,8 @@
 {
   "name": "KerbalOverEngineering",
-  "version": "0.17.6",
+  "version": "0.17.7",
   "ksp": "1.12.5 and KSP1Retooled 1.13 (Unity 6000.7)",
-  "qualified_payload_sha256": "707850bdbcfab78e271688920683b85d3ff76ea57ce4ac3009ff95031e05f07f",
+  "qualified_payload_sha256": "e7a2feba4ff6c3c9a365029372dca130f628eb99fdedc39735f71081d57af2c9",
   "memory_fix_lock": {
     "lock_version": 1,
     "accepted_archive": "KerbalOverEngineering-0.17.0-ReloadCleanup-Candidate-r33.zip",
@@ -32,7 +32,7 @@
   "files": {
     "GameData/KerbalOverEngineering/Compatibility/Waterfall/WaterfallPlumeTransitions.cfg": "4324db3e00f98b9ddaf5cc8c60cb406497e841159ee5aa071a3f9f2a8bc3b4dc",
     "GameData/KerbalOverEngineering/INSTALL.md": "daa42576aeff979442c2794039102c4f869f360679d6afeda3d731a46198b47a",
-    "GameData/KerbalOverEngineering/KerbalOverEngineering.version": "30ff5d543c1b1fbb55ca56ad7a22de29a01880618e405281f91937a998088cb3",
+    "GameData/KerbalOverEngineering/KerbalOverEngineering.version": "106df3c09e1001704d7b81098070140dda64c414cf8ba793ed1af0c51bd4234e",
     "GameData/KerbalOverEngineering/LICENSE": "858acd5fc097dd23706be5da522573331e1639a3edf7ad3cc51f38a63881a806",
     "GameData/KerbalOverEngineering/licenses/Deferred-GPL-3.0.txt": "d491ca45a499bf5fd4b1bcdf58fd53b10283e4f3a49c4b86ccc2fe3bec1d6aab",
     "GameData/KerbalOverEngineering/licenses/MinHook-LICENSE.txt": "d5c2224982b0b95a16b098a561335fa93f3eaf4d0aa964b7843edb986df78dc8",
@@ -69,8 +69,8 @@
     "GameData/KerbalOverEngineering/PluginData/RingTiles/Jool_Ring.ringmap": "5f4724a1914982c51b953188f428cf42e19d2513929067dc2b3b1dde31d4b568",
     "GameData/KerbalOverEngineering/PluginData/RingTiles/rings.tsv": "6618fe0096c5ea8cec92ec9e7094d4fbff81bcd1319df5520f27f423e5c328ce",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Compatibility/Waterfall/WaterfallPlumeTransitions.cfg.koefile": "4324db3e00f98b9ddaf5cc8c60cb406497e841159ee5aa071a3f9f2a8bc3b4dc",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/files.tsv": "a290b42c961178092924faefd704379a4d7564f8ee69325817904ae6493d1ea9",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/KerbalOverEngineering.version.koefile": "3208b229ccacc9e47fe214439bdbc8af6f7f8f1efa60693e6b1e75c3daa27334",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/files.tsv": "cf43e32daad9d3b44dff49c7f829464bcbd804cfbb04058741cc0184c13c805e",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/KerbalOverEngineering.version.koefile": "c6238c777de56c68063c5a0ed0556e433c5128b4f5ece39b1e5c894258482df3",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/LICENSE.koefile": "858acd5fc097dd23706be5da522573331e1639a3edf7ad3cc51f38a63881a806",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/licenses/Deferred-GPL-3.0.txt.koefile": "d491ca45a499bf5fd4b1bcdf58fd53b10283e4f3a49c4b86ccc2fe3bec1d6aab",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/licenses/MinHook-LICENSE.txt.koefile": "d5c2224982b0b95a16b098a561335fa93f3eaf4d0aa964b7843edb986df78dc8",
@@ -182,7 +182,10 @@
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/PluginData/VisualBugfixes/WetSurfaceSlopeFix.koepatch.koefile": "460f23f44f3e18df3fe2d66ec19327d250cb4d68bcf11d6305ba6d6b75a694e9",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/PluginData/waterfall-assets.tsv.koefile": "3faffc83aeb337d8e0d62fbe3a23b61bc16c2c78616e9b38730945266cd0388e",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/0_SoeSettings.dll.koefile": "db04f6ac9e787228a6c998c9d4275246012fce87f2d9162b0589a2f49d5bc6b1",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.BurstPqsStartupGuard.dll.koefile": "e60acf2bbee1972b163ebf4ab20d20dc51e32036a033b0e716a658ba2bc3d7cb",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.CloudMainMenuResidency.dll.koefile": "1420c136d1c3a7b513acac21018bb314222c48e3d90c48a41d8ed186c4b6823d",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.DragCubeSharedMeshBounds.dll.koefile": "e8e1f16e5630b1a54c80640b21a49e6afc8e62bb2e596889b2949b7ac6513f66",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.EveCloudNormalMapResidency.dll.koefile": "d2051cba66e9a5c05e8ad41731c1b70fdbd0d33e178942f772d1bd64b20055a5",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.EveMappedSdfUpload.dll.koefile": "08384b588d24b466be78d2f349cc51fcc02f09d6d90e8f252f5b7e6ffb8ffb5c",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.EveParticleCameraLifetime.dll.koefile": "a62532134d5ce756a3e3e4d0af9363d44a844e901dff448530f228c21952cf92",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.EveParticleHolderLifetime.dll.koefile": "f9e4b53cf58d3bcc7503125aecd61f00c5e063bf630be038121cc29ad4c92734",
@@ -191,6 +194,7 @@
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.FireflyPartialUnloadLifetime.dll.koefile": "0f8a9028a88b0ba4d5592fc06ce4b4d6aaa0fadd6b8c7778f75982fcad4b9728",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.KerbalEngineerLifetime.dll.koefile": "3beae6574be6baff58eadc748ccfde27742d68ed01789c67f8bb1fa90e36781b",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.KerbalEngineerSettingsLifetime.dll.koefile": "450998550d3022c431c1e758319fd6918eb8c370bbf9a39647327903cbb5c157",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.MenuVerifiedTextureResidency.dll.koefile": "b6ae7965b9f4d109ccf2c72f412c187ddf9e7be18c0aebad849e17b0269fcbd5",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.PlanetRingMemory.dll.koefile": "e07dab093ad0ee86709306f59cf35493b45065d437044c89e445a08d839b298d",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.ResourceCompatibility.dll.koefile": "5460a2088317f472e8af4c39c62935bbd798678d6fe70c2f18ab888d59360025",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.ScattererMappedAtlasUpload.dll.koefile": "573a93d8bd19bd3480ae2d4360a01bb6e1c9ef3252cc7c2accd457e5190c896f",
@@ -227,8 +231,8 @@
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/StockOverEngineering.SaveLoad.dll.koefile": "b53d0d00c56f2c75189caf2675c430afa7821915391834028f4adc769bf12cfc",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/StockTextureCacheBootstrap.dll.koefile": "9a87e2c9d73a1a6465adf01e30c6f2f2548f493d820932fbd321d5459334f144",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/Compatibility/Waterfall/WaterfallPlumeTransitions.cfg.koefile": "4324db3e00f98b9ddaf5cc8c60cb406497e841159ee5aa071a3f9f2a8bc3b4dc",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/files.tsv": "cc34ad9020ccf32da5b26307ccaeae86a5c52a1bd30f240ec03ce259fd2bf773",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/KerbalOverEngineering.version.koefile": "2f6bf5e16717eba8fe6262afcb9903b24c5db77fca12a3bc5d001696cc38fcc3",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/files.tsv": "0a4a5a659687c207806e002474d13610aea57fc41479d3524a6796a2668e5248",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/KerbalOverEngineering.version.koefile": "ad82c390887cd4550bd175dbbfb4e8dcd5a39570d2ee244a1b09a9898294baf3",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/LICENSE.koefile": "bbf5d5c51a4531be9802306ecb48f79225c5c1df5f4f8f227ef6ab37fb125f32",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/mod/ReStock/KOE.StockModels.restockblacklist.koefile": "f45b315f92bccfccf2d520437e5c171407eb78745b12aac23146145aa8b3744a",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/mod/ReStock/KOE.StockTextures.restockblacklist.koefile": "84c102063e5216adf58cf5284522b3fa21b134f5bb358cb9e5382df516dd10f5",
@@ -301,12 +305,11 @@
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/Plugins/KOE.Retooled.StockLifecycle.dll.koefile": "3365baa528f542676964fa15607fb48ecda29f46cb84f42b5769eefcd3cea675",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/Plugins/KOE.Retooled.StockResidency.dll.koefile": "d331fc30c62a4ee007c8875577f3eb7a523facd62285dcea8de9a8cd48caf3b6",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/Plugins/KOE.Retooled.VerifiedFontBacking.dll.koefile": "3bc59eed8e3a514f8627f7df611e6c434aa351d9a911da12c0de0e3c725c535f",
-    "GameData/KerbalOverEngineering/Plugins/0_KOE.RuntimeRouter.dll": "9a591f951bfb9fecd8ff5cba2c734d9c065e4ca4b465b5c22150db5db3dce49f",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.BurstPqsStartupGuard.dll.koefile": "e60acf2bbee1972b163ebf4ab20d20dc51e32036a033b0e716a658ba2bc3d7cb"
+    "GameData/KerbalOverEngineering/Plugins/0_KOE.RuntimeRouter.dll": "ee78f5025bbbcce283246597b7b9d9546eed8980036a0bb7fd9f6ac728969cdf"
   },
   "retail_base_commit": "9b4916cc844d4295f28c13b4fc648c716daf2744",
   "runtime_payloads": {
-    "1.12.5": "0.17.5 retail runtime with the native cloud and ring texture routing fix",
-    "Retooled-1.13": "0.17.4 RC41 runtime with 0.17.6 package metadata"
+    "1.12.5": "0.17.6 retail runtime with restored native texture cache, verified KSPCF texture and drag cube fixes, and verified EVE CPU texture residency",
+    "Retooled-1.13": "0.17.4 RC41 runtime with 0.17.7 package metadata"
   }
 }

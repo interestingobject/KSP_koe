@@ -80,9 +80,19 @@ namespace Koe.Distribution
 
         static bool IsStockAsset(string path)
         {
-            return (path.StartsWith("PluginData/Parallax/", StringComparison.Ordinal) &&
-                    path.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) ||
-                string.Equals(path, "PluginData/RingTiles/KOE.SharedTextureTiles.dll.bin", StringComparison.Ordinal);
+            switch (path)
+            {
+                case "PluginData/RingTiles/KOE.SharedTextureTiles.dll.bin":
+                case "PluginData/SoeTextureCacheD3D11.dll":
+                case "PluginData/stock-render-texture-catalog.tsv":
+                case "PluginData/stock-worker-texture-catalog.tsv":
+                case "PluginData/stock-unobserved-texture-catalog.tsv":
+                case "PluginData/stock-mip-lineage.tsv":
+                case "PluginData/texture-cache-blacklist.txt":
+                    return true;
+            }
+            return path.StartsWith("PluginData/Parallax/", StringComparison.Ordinal) &&
+                path.EndsWith(".bin", StringComparison.OrdinalIgnoreCase);
         }
 
         static List<Entry> ReadIndex(string index, string target)
