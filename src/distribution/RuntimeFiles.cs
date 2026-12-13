@@ -26,73 +26,133 @@ namespace Koe.Distribution
             string target = Path.Combine(laneRoot, digest.Substring(0, 16));
             string active = Path.Combine(laneRoot, "active.txt");
             var entries = ReadIndex(index, target);
-            if (!File.Exists(Path.Combine(target, Index)))
+            if (!Directory.Exists(target))
                 Install(source, mod, laneRoot, target, active, index, entries);
-            if (Checksum(Path.Combine(target, Index)) != digest)
-                throw new InvalidDataException("The installed runtime index differs from the package.");
 
+            string cachedIndex = Path.Combine(target, Index);
+            bool repairIndex = !Matches(cachedIndex, digest);
+            bool stock = lane == "1.12.5";
+            if (repairIndex && !File.Exists(Inside(target, Options)))
+                CarryOptions(mod, laneRoot, target, active);
             var files = new RuntimeFiles();
-            ShareStockAssets(mod, target, lane == "1.12.5" ? entries : null);
             foreach (var entry in entries)
             {
-                if (!entry.Relative.StartsWith("Plugins/", StringComparison.Ordinal) ||
-                    !entry.Relative.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+                bool plugin = entry.Relative.StartsWith("Plugins/", StringComparison.Ordinal) &&
+                    entry.Relative.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+                bool verify = !string.Equals(entry.Relative, Options, StringComparison.OrdinalIgnoreCase) &&
+                    (repairIndex || plugin || (stock && IsStockAsset(entry.Relative)));
                 string path = Inside(target, entry.Relative);
-                if (Checksum(path) != entry.Digest)
-                    throw new InvalidDataException("Invalid cached plugin: " + entry.Relative);
-                files.Plugins.Add(path);
+                if (verify ? !Matches(path, entry.Digest) : !File.Exists(path))
+                    CopyVerified(Inside(source, entry.Relative + ".koefile"), path, entry.Digest);
+                if (plugin) files.Plugins.Add(path);
             }
-            File.WriteAllText(active, digest);
+            if (repairIndex) CopyVerified(index, cachedIndex, digest);
+            ShareStockAssets(mod, target, stock ? entries : null);
+            if (!File.Exists(active) || File.ReadAllText(active) != digest)
+                WriteAtomically(active, temporary => File.WriteAllText(temporary, digest));
             return files;
         }
 
         static void ShareStockAssets(string mod, string target, List<Entry> entries)
         {
             string marker = Path.Combine(mod, "PluginData", "stock-runtime-assets.tsv");
+            List<Entry> previousEntries;
+            try { previousEntries = File.Exists(marker) ? ReadIndex(marker, mod) : new List<Entry>(); }
+            catch (InvalidDataException) { previousEntries = new List<Entry>(); }
             if (entries == null)
             {
-                if (!File.Exists(marker)) return;
-                foreach (var previous in ReadIndex(marker, mod))
+                foreach (var previous in previousEntries)
                 {
                     if (!IsStockAsset(previous.Relative)) continue;
                     string path = Inside(mod, previous.Relative);
-                    if (File.Exists(path) && Checksum(path) == previous.Digest) File.Delete(path);
+                    if (Matches(path, previous.Digest)) File.Delete(path);
                 }
                 File.Delete(marker);
                 return;
             }
 
-            var tracked = File.Exists(marker) ? ReadIndex(marker, mod) : new List<Entry>();
-            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in tracked) existing.Add(path.Relative);
-            var written = new List<string>();
-            foreach (var entry in entries)
+            var tracked = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var previous in previousEntries) tracked.Add(previous.Relative, previous);
+            bool changed = false;
+            try
             {
-                if (!IsStockAsset(entry.Relative)) continue;
-                string path = Inside(mod, entry.Relative);
-                if (File.Exists(path)) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.Copy(Inside(target, entry.Relative), path);
-                if (existing.Add(entry.Relative)) written.Add(entry.Digest + "\t" + entry.Relative);
+                foreach (var entry in entries)
+                {
+                    if (!IsStockAsset(entry.Relative)) continue;
+                    string path = Inside(mod, entry.Relative);
+                    Entry previous;
+                    bool owned = tracked.TryGetValue(entry.Relative, out previous) && previous.Digest == entry.Digest;
+                    bool preserve = File.Exists(path) && !IsNativeCacheFile(entry.Relative);
+                    if (preserve && owned) continue;
+                    if (!Matches(path, entry.Digest))
+                    {
+                        if (preserve) continue;
+                        CopyVerified(Inside(target, entry.Relative), path, entry.Digest);
+                    }
+                    if (owned) continue;
+                    tracked[entry.Relative] = entry;
+                    changed = true;
+                }
             }
-            if (written.Count != 0) File.AppendAllLines(marker, written);
+            finally
+            {
+                if (changed)
+                {
+                    var rows = new List<string>(tracked.Count);
+                    foreach (var entry in tracked.Values) rows.Add(entry.Digest + "\t" + entry.Relative);
+                    WriteAtomically(marker, temporary => File.WriteAllLines(temporary, rows));
+                }
+            }
         }
 
         static bool IsStockAsset(string path)
         {
+            return IsNativeCacheFile(path) || path == "PluginData/RingTiles/KOE.SharedTextureTiles.dll.bin" ||
+                path == "PluginData/texture-cache-blacklist.txt" ||
+                (path.StartsWith("PluginData/Parallax/", StringComparison.Ordinal) &&
+                 path.EndsWith(".bin", StringComparison.OrdinalIgnoreCase));
+        }
+
+        static bool IsNativeCacheFile(string path)
+        {
             switch (path)
             {
-                case "PluginData/RingTiles/KOE.SharedTextureTiles.dll.bin":
                 case "PluginData/SoeTextureCacheD3D11.dll":
                 case "PluginData/stock-render-texture-catalog.tsv":
                 case "PluginData/stock-worker-texture-catalog.tsv":
                 case "PluginData/stock-unobserved-texture-catalog.tsv":
                 case "PluginData/stock-mip-lineage.tsv":
-                case "PluginData/texture-cache-blacklist.txt":
                     return true;
+                default:
+                    return false;
             }
-            return path.StartsWith("PluginData/Parallax/", StringComparison.Ordinal) &&
-                path.EndsWith(".bin", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool Matches(string path, string digest)
+        {
+            return File.Exists(path) && Checksum(path) == digest;
+        }
+
+        static void CopyVerified(string source, string target, string digest)
+        {
+            WriteAtomically(target, temporary =>
+            {
+                File.Copy(source, temporary);
+                if (!Matches(temporary, digest)) throw new InvalidDataException("Invalid runtime resource: " + source);
+            });
+        }
+
+        static void WriteAtomically(string path, Action<string> write)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                write(temporary);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            finally { File.Delete(temporary); }
         }
 
         static List<Entry> ReadIndex(string index, string target)
@@ -132,7 +192,7 @@ namespace Koe.Distribution
                 try { Directory.Move(staging, target); }
                 catch (IOException)
                 {
-                    if (!File.Exists(Path.Combine(target, Index))) throw;
+                    if (!Directory.Exists(target)) throw;
                 }
             }
             finally

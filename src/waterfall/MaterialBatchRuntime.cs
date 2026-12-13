@@ -175,20 +175,13 @@ namespace WaterfallWork
         public static void SetFloat(Material material, int property, float value)
         {
             var state = current;
-            if (state == null || !state.AllowBatch || ReferenceEquals(material, null))
+            if (state == null || !state.AllowBatch || material == null)
             {
                 if (state != null) state.Flush();
                 material.SetFloat(property, value);
                 return;
             }
-            var row = state.MakeWrite(material, property, value);
-            if (row.Target == IntPtr.Zero)
-            {
-                state.Flush();
-                material.SetFloat(property, value);
-                return;
-            }
-            state.Append(material, row);
+            state.Append(material, property, value);
         }
 
         private sealed unsafe class Pending
@@ -208,19 +201,11 @@ namespace WaterfallWork
                 this.useNativeSingleton = useNativeSingleton;
             }
 
-            internal NativeMaterialWrite MakeWrite(Material material, int property, float value)
-            {
-                int previous = count - 1;
-                if (previous >= 0 && ReferenceEquals(roots[previous], material))
-                    return new NativeMaterialWrite { Target = rows[previous].Target, Property = property, Value = value };
-                return bridge.MakeWrite(material, property, value);
-            }
-
-            internal void Append(Material material, NativeMaterialWrite row)
+            internal void Append(Material material, int property, float value)
             {
                 if (count == Capacity) Flush();
                 roots[count] = material;
-                rows[count] = row;
+                rows[count] = new NativeMaterialWrite { Property = property, Value = value };
                 count++;
             }
 
@@ -229,14 +214,17 @@ namespace WaterfallWork
                 int length = count;
                 if (length == 0) return;
                 count = 0;
+                if (length == 1 && !useNativeSingleton)
+                {
+                    var material = roots[0];
+                    roots[0] = null;
+                    material.SetFloat(rows[0].Property, rows[0].Value);
+                    Singles++;
+                    return;
+                }
                 try
                 {
-                    bool written = false;
-                    if (length > 1 || useNativeSingleton)
-                    {
-                        fixed (NativeMaterialWrite* entries = rows) written = bridge.Write(entries, length);
-                    }
-                    if (written)
+                    if (WriteNative(length))
                     {
                         if (length == 1)
                         {
@@ -261,6 +249,24 @@ namespace WaterfallWork
                 {
                     Array.Clear(roots, 0, length);
                 }
+            }
+
+            private bool WriteNative(int length)
+            {
+                Material previous = null;
+                IntPtr target = IntPtr.Zero;
+                for (int i = 0; i < length; i++)
+                {
+                    var material = roots[i];
+                    if (!ReferenceEquals(material, previous))
+                    {
+                        target = bridge.MakeWrite(material, rows[i].Property, rows[i].Value).Target;
+                        if (target == IntPtr.Zero) return false;
+                        previous = material;
+                    }
+                    rows[i].Target = target;
+                }
+                fixed (NativeMaterialWrite* entries = rows) return bridge.Write(entries, length);
             }
         }
     }
