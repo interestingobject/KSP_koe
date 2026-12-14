@@ -1,5 +1,6 @@
 using System;
 #if !KOE_RETOOLED
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -16,10 +17,26 @@ namespace Soe.Menu
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class MultiCorePhysicsStartup : MonoBehaviour
     {
-        private void Awake()
+        private bool subscribed;
+
+        private IEnumerator Start()
         {
-            MultiCorePhysics.Install();
-            StartupOptions.Disarm(this);
+            // FlightPasses acquires its Harmony ownership in another MainMenu
+            // addon's Awake. Check after that startup sequence has finished.
+            yield return null;
+            subscribed = MultiCorePhysics.Install(SceneRequested);
+            if (subscribed) DontDestroyOnLoad(gameObject);
+            else StartupOptions.Disarm(this);
+        }
+
+        private void SceneRequested(GameScenes destination)
+        {
+            MultiCorePhysics.ReleaseBuffers(destination);
+        }
+
+        private void OnDestroy()
+        {
+            if (subscribed) GameEvents.onGameSceneLoadRequested.Remove(SceneRequested);
         }
     }
 #endif
@@ -82,17 +99,17 @@ namespace Soe.Menu
             return OwnsOcclusion(assembly) ? null : "The KOE flight integrator does not own all three heat shielding passes.";
         }
 
-        internal static void Install()
+        internal static bool Install(EventData<GameScenes>.OnEvent sceneRequested)
         {
             Assembly assembly = FindFlightPasses();
             unavailable = CheckAvailability(assembly);
             if (!StartupOptions.Enabled(StartupOptions.MultiCorePhysics))
-                return;
+                return false;
 
             if (unavailable != null)
             {
                 Debug.LogWarning("[KOE Physics] " + unavailable);
-                return;
+                return false;
             }
 
             MethodInfo target = null;
@@ -108,7 +125,8 @@ namespace Soe.Menu
                 mainThread = Thread.CurrentThread.ManagedThreadId;
                 harmony.Patch(target, prefix: new HarmonyMethod(typeof(MultiCorePhysics), nameof(PrepareVisibilityOrder)));
                 installed = true;
-                GameEvents.onGameSceneLoadRequested.Add(ReleaseBuffers);
+                GameEvents.onGameSceneLoadRequested.Add(sceneRequested);
+                return true;
             }
             catch (Exception error)
             {
@@ -116,6 +134,7 @@ namespace Soe.Menu
                 failure = "The heat shielding experiment could not start. See KSP.log.";
                 if (target != null) harmony.Unpatch(target, HarmonyPatchType.Prefix, Owner);
                 Debug.LogWarning("[KOE Physics] Could not enable multi-core heat shielding: " + error.GetBaseException());
+                return false;
             }
         }
 
@@ -133,7 +152,7 @@ namespace Soe.Menu
             return true;
         }
 
-        private static void ReleaseBuffers(GameScenes destination)
+        internal static void ReleaseBuffers(GameScenes destination)
         {
             inputs = new Snapshot[0];
             results = new Result[0];
