@@ -5,20 +5,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rockmeowstar/KSP_koe/releases/tag/0.17.9">Release 0.17.9</a>
+  <a href="https://github.com/rockmeowstar/KSP_koe/releases/tag/0.17.10">Release 0.17.10</a>
   <img src="docs/badges/ksp.png" height="20" alt="KSP 1.12.5">
   <img src="docs/badges/platform.png" height="20" alt="Windows x64">
   <a href="#tests-and-completed-checks"><img src="docs/badges/release-checks.png" height="20" alt="Release checks passed for a clean install and an upgrade"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/rockmeowstar/KSP_koe/releases/download/0.17.9/KerbalOverEngineering-0.17.9.zip">Download 0.17.9</a> ·
+  <a href="https://github.com/rockmeowstar/KSP_koe/releases/download/0.17.10/KerbalOverEngineering-0.17.10.zip">Download 0.17.10</a> ·
   <a href="https://spacedock.info/mod/4787/KerbalOverengineering%20%28KOE%29">SpaceDock / CKAN</a> ·
   <a href="https://forum.kerbalspaceprogram.com/topic/232077-1125-kerbaloverengineering-koe-performance-optimization-for-ksp-and-its-mods/">Forum</a> ·
   <a href="https://github.com/rockmeowstar/KSP_koe/issues">Report an issue</a>
 </p>
 
 KOE improves loading, resource use and flight performance in Kerbal Space Program. The **0.17** series brings the StockOverEngineering work into KOE, with grouped in-game options and optional integrations for popular mods.
+
+**0.17.10** adds CPU presets and a persistent Custom profile. Presets preserve memory and visual settings. Parallel Heat Shielding is experimental on Windows KSP 1.12.5 and is off by default.
 
 **0.17.9** fixes the main flight view showing through EVA portraits with Scatterer 0.0878 on KSP 1.12.5.
 
@@ -37,7 +39,7 @@ One ZIP supports **KSP 1.12.5** and **KSP1Retooled 1.13 on Unity 6000.7**. KOE d
 ## Install
 
 1. Close KSP. Install [HarmonyKSP](https://github.com/KSPModdingLibs/HarmonyKSP) and [ModuleManager](https://ksp.sarbian.com/jenkins/job/ModuleManager/).
-2. Download [KerbalOverEngineering-0.17.9.zip](https://github.com/rockmeowstar/KSP_koe/releases/download/0.17.9/KerbalOverEngineering-0.17.9.zip) and extract it into the KSP installation directory. The mod folder is `GameData/KerbalOverEngineering`.
+2. Download [KerbalOverEngineering-0.17.10.zip](https://github.com/rockmeowstar/KSP_koe/releases/download/0.17.10/KerbalOverEngineering-0.17.10.zip) and extract it into the KSP installation directory. The mod folder is `GameData/KerbalOverEngineering`.
 3. Start KSP normally. Open the KOE toolbar menu to configure the available categories, then save and restart KSP to apply changes.
 
 **Upgrading.** Move the existing `GameData/KerbalOverEngineering` folder outside `GameData` before extracting. Copy its `PluginData/options.cfg` into the new folder to retain your settings. Also move any separate `GameData/StockOverEngineering` installation outside `GameData`.
