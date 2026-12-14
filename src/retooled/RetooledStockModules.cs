@@ -27,7 +27,9 @@ namespace Koe.Retooled
 
                 try
                 {
-                    if (!RetooledOptions.Enabled(RetooledOptions.StockCategory(entry[0])))
+                    if (!RetooledOptions.Enabled(RetooledOptions.StockCategory(entry[0])) ||
+                        (Soe.Menu.OptimizationSettings.IsTunable(entry[0]) &&
+                         !RetooledOptions.Enabled("module." + entry[0])))
                         continue;
                     string result = StartModule(payloadDirectory, data, entry);
                     Debug.Log("[KOE Retooled] Module " + entry[0] + ": " + result);

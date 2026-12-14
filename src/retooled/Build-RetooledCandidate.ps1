@@ -93,6 +93,7 @@ $references = @('mscorlib.dll', 'netstandard.dll', 'Assembly-CSharp.dll', 'Unity
 $sources = @('RetooledRuntime.cs', 'RetooledBootstrap.cs', 'RetooledStockModules.cs', 'RetooledOptionalModules.cs',
     'RetooledOptions.cs') |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
+$sources += Join-Path $repository 'src/settings-and-integrations/OptimizationSettings.cs'
 if ($Parallax) {
     $sources += Join-Path $PSScriptRoot 'parallax/RetooledParallaxStartup.cs'
 }
@@ -113,7 +114,7 @@ if ($D3D11TextureCachePilot) {
 }
 $bridgeDefines = if ($D3D11TextureCachePilot) { '/define:KOE_RETOOLED,KOE_RETOOLED_D3D11_CACHE' } else { '/define:KOE_RETOOLED' }
 if ($D3D11TextureCachePilot -and $OptInD3D11TextureCache) { $bridgeDefines += ',KOE_RETOOLED_D3D11_OPT_IN' }
-& $compiler /nologo /noconfig /nostdlib /target:library /optimize+ $bridgeDefines "/out:$plugins/KOE.Retooled.dll" $references $sources
+& $compiler /nologo /noconfig /nostdlib /target:library /optimize+ $bridgeDefines "/out:$plugins/KOE.Retooled.dll" $references "/reference:$(Join-Path $Managed 'System.Core.dll')" $sources
 if ($LASTEXITCODE -ne 0) { throw "Retooled bridge compilation failed ($LASTEXITCODE)" }
 
 $manifest = foreach ($module in $StockModules) {
@@ -324,7 +325,7 @@ if ($Menu) {
     $menuReferences += Get-ChildItem -LiteralPath $Managed -File -Filter 'UnityEngine.*Module.dll' |
         Where-Object Name -ne 'UnityEngine.CoreModule.dll' | ForEach-Object { '/reference:' + $_.FullName }
     $integration = Join-Path $repository 'src/settings-and-integrations'
-    $menuSources = @('OptionsWindow.cs', 'StartupOptions.cs').ForEach({ Join-Path $integration $_ })
+    $menuSources = @('OptionsWindow.cs', 'StartupOptions.cs', 'OptimizationSettings.cs', 'MultiCorePhysics.cs').ForEach({ Join-Path $integration $_ })
     $menuSources += Join-Path $PSScriptRoot 'RetooledRuntime.cs'
     $menuSources += Join-Path $PSScriptRoot 'RetooledOptions.cs'
     & $compiler /nologo /noconfig /nostdlib /target:library /optimize+ /nowarn:0618 '/define:KOE_RETOOLED,SOE_CLOUD_RELEASE' `

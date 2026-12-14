@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using KSP.UI.Screens;
 using UnityEngine;
 
@@ -25,13 +26,15 @@ namespace Soe.Menu
         private static readonly Color Accent = new Color32(205, 229, 113, 255);
         private static readonly Color Light = new Color32(236, 238, 246, 255);
         private static readonly Color Muted = new Color32(184, 196, 205, 255);
-        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine }
+        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Experimental }
         private static bool CloudPackAvailable { get { return StartupOptions.AssemblyInstalled("EVEManager"); } }
         private static bool FreeIvaAvailable { get { return StartupOptions.AssemblyInstalled("FreeIva"); } }
         private static bool CameraToolsAvailable { get { return StartupOptions.AssemblyInstalled("CameraTools"); } }
         private const int AtlasColumns = 4;
         private const int BugIcon = 11;
         private static readonly Option[] Options = {
+            new Option(Section.Experimental, 0, StartupOptions.MultiCorePhysics, "Parallel Heat Shielding",
+                "Tests parallel heat shielding on vessels with at least 160 parts. Requires the KOE flight integrator. Off by default. This experiment can add frame-time spikes."),
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
@@ -141,7 +144,10 @@ namespace Soe.Menu
         private Texture2D optionTileGray, optionTileGreen, grayTile, greenTile;
         private Texture2D steel, headingMetal, inactiveGrip, selectionGrip, hoverGrip;
         private Texture2D closeMetal, sidebar, soeglass, wellGlass, scrollTrack, scrollThumb;
-        private Dictionary<string, bool> draft;
+        private OptimizationSettings profile;
+        private Dictionary<string, bool> draft { get { return profile.Values; } }
+        private readonly HashSet<string> availableModules = new HashSet<string>(StringComparer.Ordinal);
+        private ModuleOption[] tuning = new ModuleOption[0];
         private Rect area;
         private GUIStyle heading, label, selectedLabel, caption, paragraph, artworkCaption, action;
         private GUIStyle metalStyle, headingPlateStyle, frameStyle, wellStyle, sidebarStyle;
@@ -287,7 +293,8 @@ namespace Soe.Menu
 
         private void Open()
         {
-            draft = StartupOptions.Read();
+            profile = StartupOptions.ReadProfile();
+            RefreshAvailableModules();
 #if KOE_RETOOLED
             RefreshRetooledStockOptions();
 #endif
@@ -522,7 +529,8 @@ namespace Soe.Menu
             GUI.Label(new Rect(rect.x + 10, rect.y + 4, rect.width - 18, 26), SidebarName, label);
             var region = new ListRegion(new Rect(rect.x + 3, rect.y + 45, rect.width - 6, rect.height - 48));
             const float rowHeight = 40;
-            float content = rowHeight * (2 + (communityAvailable ? 1 : 0) + (farAvailable ? 1 : 0) +
+            float content = rowHeight * (2 + (SectionAvailable(Section.Experimental) ? 1 : 0) +
+                (communityAvailable ? 1 : 0) + (farAvailable ? 1 : 0) +
                 (fireflyAvailable ? 1 : 0) + (parallaxAvailable ? 1 : 0) + (waterfallAvailable ? 1 : 0) +
                 (planetShineAvailable ? 1 : 0) +
                 (CloudPackAvailable ? 1 : 0) + (FreeIvaAvailable ? 1 : 0) + (CameraToolsAvailable ? 1 : 0));
@@ -539,6 +547,7 @@ namespace Soe.Menu
             DrawSection(Section.FreeIva, "FREEIVA", width, rowHeight, ref y);
             DrawSection(Section.CameraTools, "CAMERATOOLS", width, rowHeight, ref y);
             DrawSection(Section.Bugfixes, "BUGFIXES", width, rowHeight, ref y);
+            DrawSection(Section.Experimental, "EXPERIMENTAL", width, rowHeight, ref y);
             region.End(ref sectionScroll, content);
         }
 
@@ -555,6 +564,12 @@ namespace Soe.Menu
         {
             switch (entry)
             {
+                case Section.Experimental:
+#if KOE_RETOOLED
+                    return false;
+#else
+                    return true;
+#endif
                 case Section.Community: return communityAvailable;
                 case Section.Far: return farAvailable;
                 case Section.Firefly: return fireflyAvailable;
@@ -573,6 +588,7 @@ namespace Soe.Menu
             if (!SectionAvailable(next)) return;
             section = next;
             selected = -1;
+            tuning = new ModuleOption[0];
             optionScroll = detailScroll = Vector2.zero;
         }
 
@@ -580,6 +596,8 @@ namespace Soe.Menu
         {
             if (index < 0 || index >= Options.Length || Options[index].Group != section) return;
             selected = index;
+            tuning = OptimizationSettings.Modules.Where(module => module.Category == Options[index].Key &&
+                availableModules.Contains(module.Name)).ToArray();
             detailScroll = Vector2.zero;
         }
 
@@ -592,6 +610,10 @@ namespace Soe.Menu
             string sectionName, description;
             switch (section)
             {
+                case Section.Experimental:
+                    sectionName = "Experimental";
+                    description = "Optional performance experiments for the reviewed stock runtime.";
+                    break;
                 case Section.FreeIva:
                     sectionName = "FreeIVA";
                     description = "FreeIVA lets crew move between the interiors of connected parts.";
@@ -640,7 +662,13 @@ namespace Soe.Menu
             DrawHeadingPlate(new Rect(header.x - 1, columnTop - 3, header.width - 4, 33), sectionName);
             GUI.Label(new Rect(intro.x + 11, intro.y + 8, intro.width - 22, intro.height - 14), description, paragraph);
 
-            var list = new Rect(rect.x, rect.y + 91, rect.width, rect.height - 91);
+            float listTop = rect.y + 91;
+            if (section == Section.Stock && availableModules.Count != 0)
+            {
+                DrawPresetBar(new Rect(rect.x, listTop, rect.width, 26));
+                listTop += 33;
+            }
+            var list = new Rect(rect.x, listTop, rect.width, rect.yMax - listTop);
             DrawListFrame(list, "Options");
             var region = new ListRegion(new Rect(list.x + 6, list.y + 29, list.width - 12, list.height - 35));
             const float optionHeight = 51;
@@ -657,6 +685,49 @@ namespace Soe.Menu
                 y += optionHeight;
             }
             region.End(ref optionScroll, content);
+        }
+
+        private void DrawPresetBar(Rect bounds)
+        {
+            float width = bounds.width / OptimizationSettings.Presets.Length;
+            for (int i = 0; i < OptimizationSettings.Presets.Length; ++i)
+            {
+                var preset = OptimizationSettings.Presets[i];
+                var rect = new Rect(bounds.x + i * width, bounds.y, width - 2, bounds.height);
+                Metal(rect);
+                GUI.Label(rect, preset.ToString(), preset == profile.Preset ? selectedLabel : caption);
+                if (GUI.Button(rect, new GUIContent("", "CPU modules only. Memory and bugfix settings are kept."), GUIStyle.none) &&
+                    preset != profile.Preset)
+                {
+                    profile.SelectPreset(preset, availableModules);
+                    dirty = true;
+                    status = "";
+                }
+            }
+        }
+
+        private void RefreshAvailableModules()
+        {
+            availableModules.Clear();
+#if KOE_RETOOLED
+            const string filename = "retooled-modules.tsv";
+#else
+            const string filename = "modules.tsv";
+#endif
+            string path = Path.Combine(StartupOptions.DataDirectory, filename);
+            try
+            {
+                if (!File.Exists(path)) return;
+                foreach (string row in File.ReadLines(path))
+                {
+                    int separator = row.IndexOf('\t');
+                    if (separator <= 0 || row[0] == '#') continue;
+                    string module = row.Substring(0, separator);
+                    if (OptimizationSettings.IsTunable(module)) availableModules.Add(module);
+                }
+            }
+            catch (IOException error) { Debug.LogWarning("[KOE Settings] " + error.Message); }
+            catch (UnauthorizedAccessException error) { Debug.LogWarning("[KOE Settings] " + error.Message); }
         }
 
         private struct ListRegion
@@ -731,27 +802,52 @@ namespace Soe.Menu
             string unavailable = UnsupportedReason(entry);
             string detail = entry.Detail;
             if (!supported) detail += " " + unavailable;
+            else if (entry.Key == StartupOptions.MultiCorePhysics && MultiCorePhysics.RunningStatus != null)
+                detail += " " + MultiCorePhysics.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
-            bool overflow = textTop + textHeight + textInset > viewport.height;
+            bool showTuning = supported && profile.Preset == OptimizationPreset.Custom && tuning.Length != 0;
+            float tuningHeight = showTuning ? (1 + tuning.Length) * 25 : 0;
+            bool overflow = textTop + textHeight + textInset + tuningHeight > viewport.height;
             if (overflow)
             {
                 width -= ScrollWidth;
                 textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
             }
             detailScroll = GUI.BeginScrollView(viewport, detailScroll,
-                new Rect(0, 0, width, textTop + textHeight + textInset), false, overflow);
+                new Rect(0, 0, width, textTop + textHeight + textInset + tuningHeight), false, overflow);
             bool guiEnabled = GUI.enabled;
-            GUI.enabled = guiEnabled && supported;
+            bool canToggle = supported || (entry.Key == StartupOptions.MultiCorePhysics && draft[entry.Key]);
+            GUI.enabled = guiEnabled && canToggle;
             bool value = GUI.Toggle(new Rect(7, controlTop, width - 14, controlHeight),
-                supported && draft[entry.Key], new GUIContent(supported ? "Enabled" : "Unavailable",
+                canToggle && draft[entry.Key], new GUIContent(canToggle ? "Enabled" : "Unavailable",
                     supported ? "Toggle " + entry.Name : unavailable));
             GUI.enabled = guiEnabled;
-            if (supported && value != draft[entry.Key])
+            if (canToggle && value != draft[entry.Key])
                 SetOption(entry.Key, value);
             GUI.Label(new Rect(textInset, textTop, width - 2 * textInset, textHeight), description, paragraph);
+            if (showTuning)
+                DrawFineTune(entry, textInset, textTop + textHeight + textInset, width - 2 * textInset);
             GUI.EndScrollView();
+        }
+
+        private void DrawFineTune(Option entry, float left, float top, float width)
+        {
+            GUI.Label(new Rect(left, top, width, 25), "Fine-tune", caption);
+            bool prior = GUI.enabled;
+            GUI.enabled = prior && draft[entry.Key];
+            foreach (var module in tuning)
+            {
+                top += 25;
+                bool state = draft[module.Key];
+                bool value = GUI.Toggle(new Rect(left, top, width, 25), state, module.Label);
+                if (value == state) continue;
+                profile.SetCustom(module, value);
+                dirty = true;
+                status = "";
+            }
+            GUI.enabled = prior;
         }
 
         private void SetOption(string key, bool value)
@@ -766,6 +862,7 @@ namespace Soe.Menu
 
         private bool IsSupported(Option option)
         {
+            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason == null;
 #if KOE_RETOOLED
             if (option.Group == Section.Stock) return stockOptions.Contains(option.Key);
 #endif
@@ -805,6 +902,7 @@ namespace Soe.Menu
 
         private static string UnsupportedReason(Option option)
         {
+            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason;
 #if KOE_RETOOLED
             switch (option.Group)
             {
@@ -878,7 +976,7 @@ namespace Soe.Menu
         {
             try
             {
-                StartupOptions.Save(draft);
+                StartupOptions.Save(profile);
                 dirty = false;
                 status = "Saved.";
             }
