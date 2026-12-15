@@ -5,15 +5,18 @@ internal static class PotatoMemoryProfile
 {
     internal const string Key = "potato-mode";
     internal const string First = "V512R2048";
-    internal const long RamBytes = 2048L * 1024 * 1024;
-    internal const int LoadingWorkers = 2;
+    internal const string Second = "V256R1024";
 
-    internal static readonly bool Enabled = Read();
+    private static readonly string Profile = Read();
+    internal static bool Enabled => Profile == First || Profile == Second;
+    internal static long RamBytes => (Profile == Second ? 1024L : 2048L) * 1024 * 1024;
+    internal static int LoadingWorkers => Profile == Second ? 1 : 2;
+    internal static int TextureSide => Profile == Second ? 64 : 128;
 
-    private static bool Read()
+    private static string Read()
     {
         string runtime = Path.GetDirectoryName(Path.GetDirectoryName(typeof(PotatoMemoryProfile).Assembly.Location));
-        if (runtime == null) return false;
+        if (runtime == null) return "";
         try
         {
             string value = "";
@@ -23,9 +26,9 @@ internal static class PotatoMemoryProfile
                 if (delimiter > 0 && line.Substring(0, delimiter).Trim() == Key)
                     value = line.Substring(delimiter + 1).Trim();
             }
-            return value == First;
+            return value;
         }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return ""; }
+        catch (UnauthorizedAccessException) { return ""; }
     }
 }

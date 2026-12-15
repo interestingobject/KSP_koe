@@ -69,6 +69,8 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             string swirlFile = Path.Combine(cache, JoolSwirlProjection.Name);
             var ranges = SceneMapProjection.ReadRanges(Path.Combine(assets, "stock-1125-map-ranges.tsv"));
             SceneMapProjection.Prepare(source, projected, ranges);
+            var lowerMips = LoadVisualMips(assets);
+            projected = UseVisualMips(lowerMips, "scene", projected, cache);
             JoolSwirlProjection.Prepare(source + ".resS", swirlFile);
             foreach (var range in ranges) Ranges.Add(range.Name, range);
 
@@ -97,7 +99,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             countSwirl = Bind<CountRedirects>(native, "KoeSwirlRedirectCount");
             if (!install(source, projected, Path.Combine(data, JoolSwirlProjection.Name), swirlFile))
                 throw new InvalidOperationException("Unity file redirect unavailable");
-            InstallAtlasOverlay(native, data, cache);
+            InstallAtlasOverlay(native, data, cache, lowerMips);
             IntPtr cacheRelease = GetProcAddress(native, "KoeReleaseWarmShaderCachePages");
             if (cacheRelease != IntPtr.Zero)
                 releaseCachePages = (ReleaseCachePages)Marshal.GetDelegateForFunctionPointer(cacheRelease, typeof(ReleaseCachePages));
@@ -112,7 +114,8 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             return;
         }
         Debug.Log("[KOE Potato Mode] Registered stock map ranges=" + Ranges.Count);
-        if (JobsUtility.JobWorkerCount > 2) JobsUtility.JobWorkerCount = 2;
+        int workers = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024 ? 1 : 2;
+        if (JobsUtility.JobWorkerCount > workers) JobsUtility.JobWorkerCount = workers;
         DontDestroyOnLoad(gameObject);
         GameEvents.onLevelWasLoadedGUIReady.Add(SceneReady);
         if (fontDemand != null) StartCoroutine(fontDemand.RetireUnused());
@@ -120,7 +123,35 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         StartCoroutine(RetireUnusedMaps());
     }
 
-    private void InstallAtlasOverlay(IntPtr native, string data, string cache)
+    private static StockVisualMipProjection LoadVisualMips(string assets)
+    {
+        if (StartupOptions.ActivePotatoProfile != PotatoProfile.V256R1024) return null;
+        try
+        {
+            return new StockVisualMipProjection(Path.Combine(assets, "stock-1125-lower-mips.json"));
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[KOE Potato Mode] Lower mip catalog unavailable: " + error.GetBaseException().Message);
+            return null;
+        }
+    }
+
+    private static string UseVisualMips(StockVisualMipProjection lowerMips, string role, string source, string cache)
+    {
+        if (lowerMips == null) return source;
+        try
+        {
+            return lowerMips.Prepare(role, source, cache);
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[KOE Potato Mode] Lower stock mips unavailable for " + role + ": " + error.GetBaseException().Message);
+            return source;
+        }
+    }
+
+    private void InstallAtlasOverlay(IntPtr native, string data, string cache, StockVisualMipProjection lowerMips)
     {
         string original = Path.Combine(data, "sharedassets0.assets");
         StockFontDemand demand = null;
@@ -135,6 +166,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
                 string projected = Path.Combine(cache, "stock-1125-dormant-font-atlases.assets");
                 string bank = Path.Combine(cache, "stock-1125-compact-atlases.a8");
                 StockDormantAtlasArchive.Prepare(original, projected, bank);
+                projected = UseVisualMips(lowerMips, "main", projected, cache);
                 demand = new StockFontDemand(bank);
                 if (!install(original, projected)) throw new InvalidOperationException("Unity font archive redirect unavailable");
                 fontDemand = demand;

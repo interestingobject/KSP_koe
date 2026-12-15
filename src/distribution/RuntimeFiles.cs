@@ -34,6 +34,7 @@ namespace Koe.Distribution
             bool stock = lane == "1.12.5";
             if (repairIndex && !File.Exists(Inside(target, Options)))
                 CarryOptions(mod, laneRoot, target, active);
+            bool lowerPotatoBudget = stock && UsesLowerPotatoBudget(Inside(target, Options));
             var files = new RuntimeFiles();
             foreach (var entry in entries)
             {
@@ -44,13 +45,28 @@ namespace Koe.Distribution
                 string path = Inside(target, entry.Relative);
                 if (verify ? !Matches(path, entry.Digest) : !File.Exists(path))
                     CopyVerified(Inside(source, entry.Relative + ".koefile"), path, entry.Digest);
-                if (plugin) files.Plugins.Add(path);
+                if (plugin && !(lowerPotatoBudget &&
+                    entry.Relative == "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll"))
+                    files.Plugins.Add(path);
             }
             if (repairIndex) CopyVerified(index, cachedIndex, digest);
             ShareStockAssets(mod, target, stock ? entries : null);
             if (!File.Exists(active) || File.ReadAllText(active) != digest)
                 WriteAtomically(active, temporary => File.WriteAllText(temporary, digest));
             return files;
+        }
+
+        static bool UsesLowerPotatoBudget(string options)
+        {
+            if (!File.Exists(options)) return false;
+            string value = "";
+            foreach (string line in File.ReadLines(options))
+            {
+                int delimiter = line.IndexOf('=');
+                if (delimiter > 0 && line.Substring(0, delimiter).Trim() == "potato-mode")
+                    value = line.Substring(delimiter + 1).Trim();
+            }
+            return value == "V256R1024";
         }
 
         static void ShareStockAssets(string mod, string target, List<Entry> entries)

@@ -12,10 +12,9 @@ using Object = UnityEngine.Object;
 public sealed class StockTerrainPool : MonoBehaviour
 {
     private const string Owner = "koe.potato.terrain-pool";
-    private const int Initial = 128;
-    private const int Growth = 64;
-    private const int Reserve = 64;
-    private const int ExtraBeforeTrim = 64;
+    private static bool TightBudget => StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024;
+    private static int Initial => TightBudget ? 64 : 128;
+    private static int Growth => Initial / 2;
     private static PQSCache pool;
 
     private AccessTools.FieldRef<PQSCache, Stack<PQ>> available;
@@ -63,6 +62,12 @@ public sealed class StockTerrainPool : MonoBehaviour
                   ", grows by " + ___cachePQIncreasePerFrame);
     }
 
+    private static int CurrentReserve()
+    {
+        var scene = HighLogic.LoadedScene;
+        return TightBudget && (scene == GameScenes.MAINMENU || scene == GameScenes.EDITOR) ? 0 : Growth;
+    }
+
     private IEnumerator RetireUnused()
     {
         var interval = new WaitForSecondsRealtime(1);
@@ -72,7 +77,9 @@ public sealed class StockTerrainPool : MonoBehaviour
         {
             yield return interval;
             var owner = pool;
-            if (owner == null || unassigned(owner) <= Reserve + ExtraBeforeTrim)
+            int reserve = CurrentReserve();
+            int threshold = reserve == 0 ? 0 : reserve + Growth;
+            if (owner == null || unassigned(owner) <= threshold)
             {
                 excessChecks = 0;
                 continue;
@@ -89,10 +96,11 @@ public sealed class StockTerrainPool : MonoBehaviour
             bool blocked = false;
             while (!blocked && owner != null && ReferenceEquals(owner, pool) &&
                    free != null && ReferenceEquals(free, available(owner)) &&
-                   free.Count == unassigned(owner) && free.Count > Reserve)
+                   free.Count == unassigned(owner) && free.Count > CurrentReserve())
             {
+                reserve = CurrentReserve();
                 timer.Restart();
-                for (int i = 0; i < 32 && free.Count > Reserve && timer.Elapsed.TotalMilliseconds < 1; ++i)
+                for (int i = 0; i < 32 && free.Count > reserve && timer.Elapsed.TotalMilliseconds < 1; ++i)
                 {
                     var tile = free.Peek();
                     if (tile == null || tile.gameObject.activeSelf || tile.transform.parent != owner.transform)

@@ -62,7 +62,9 @@ namespace Soe.Menu
         private static readonly OptimizationSettings RunningProfile = ReadProfile();
         private static readonly Dictionary<string, bool> Running = RunningProfile.Values;
 #if !KOE_RETOOLED
-        public static bool PotatoModeEnabled { get { return RunningProfile.Potato == PotatoProfile.V512R2048; } }
+        public static PotatoProfile ActivePotatoProfile { get { return RunningProfile.Potato; } }
+        public static bool PotatoModeEnabled { get { return ActivePotatoProfile != PotatoProfile.Off; } }
+        public static event Action<PotatoProfile> PotatoBootProfileChanged;
 #endif
 
         public static bool CommunityInstalled
@@ -275,13 +277,32 @@ namespace Soe.Menu
         internal static void Save(OptimizationSettings profile)
         {
             var temporary = ConfigFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+#if !KOE_RETOOLED
+            var previousBoot = ReadProfile().Potato;
+            var nextBoot = profile.Potato;
+            bool bootChanged = false;
+#endif
             try
             {
                 string[] existing = File.Exists(ConfigFile) ? File.ReadAllLines(ConfigFile) : new string[0];
                 File.WriteAllLines(temporary, profile.SaveLines(existing));
+#if !KOE_RETOOLED
+                if (previousBoot != nextBoot && PotatoBootProfileChanged != null)
+                {
+                    PotatoBootProfileChanged(nextBoot);
+                    bootChanged = true;
+                }
+#endif
                 if (File.Exists(ConfigFile)) File.Replace(temporary, ConfigFile, null);
                 else File.Move(temporary, ConfigFile);
             }
+#if !KOE_RETOOLED
+            catch
+            {
+                if (bootChanged) PotatoBootProfileChanged?.Invoke(previousBoot);
+                throw;
+            }
+#endif
             finally
             {
                 if (File.Exists(temporary)) File.Delete(temporary);

@@ -6,7 +6,7 @@ namespace Soe.Menu
 {
     internal enum OptimizationPreset { Custom, Low, Medium, High, Ultra }
 #if !KOE_RETOOLED
-    internal enum PotatoProfile { Off, V512R2048, V256R1024, V128R512 }
+    public enum PotatoProfile { Off, V512R2048, V256R1024, V128R512 }
 #endif
 
     internal sealed class ModuleOption
@@ -77,6 +77,8 @@ namespace Soe.Menu
                 {
                     if (value == nameof(PotatoProfile.V512R2048))
                         Potato = PotatoProfile.V512R2048;
+                    else if (value == nameof(PotatoProfile.V256R1024))
+                        Potato = PotatoProfile.V256R1024;
                     else
                         Potato = PotatoProfile.Off;
                 }

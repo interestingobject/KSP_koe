@@ -17,6 +17,9 @@ $core = @('mscorlib.dll','System.dll','System.Core.dll','Assembly-CSharp.dll','U
     ForEach-Object { "/r:$managed/$_" }
 Push-Location (Split-Path $PSScriptRoot)
 try {
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 "/out:$build/0_KOE.RuntimeRouter.dll" $core src/distribution/RuntimeRouter.cs src/distribution/RuntimeFiles.cs src/retooled/RetooledRuntime.cs
+    if ($LASTEXITCODE) { throw 'Runtime router compilation failed' }
+
     $dds = @(Get-ChildItem 'src/legacy-components/stock/DdsUploadFix' -Filter *.cs | Select-Object -ExpandProperty FullName)
     $startup = @('src/potato/StockLoaderSettings.cs', 'src/core/SoeCommunityOwnership.cs', 'src/core/PotatoMemoryProfile.cs',
         'src/legacy-components/core/Options/LoadingResources.cs')
@@ -50,9 +53,15 @@ try {
 
     $sceneSources = Get-ChildItem 'src/potato' -Filter *.cs | Where-Object Name -ne 'StockLoaderSettings.cs' |
         Select-Object -ExpandProperty FullName
-    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.PotatoScene.dll" $core "/r:$managed/UnityEngine.AudioModule.dll" "/r:$managed/KSPAssets.dll" "/r:$managed/UnityEngine.AssetBundleModule.dll" "/r:$managed/UnityEngine.UnityWebRequestModule.dll" "/r:$managed/UnityEngine.UnityWebRequestAssetBundleModule.dll" "/r:$managed/UnityEngine.UI.dll" "/r:$build/0_SoeSettings.dll" "/r:$harmony" $sceneSources
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.PotatoScene.dll" $core "/r:$managed/UnityEngine.AudioModule.dll" "/r:$managed/KSPAssets.dll" "/r:$managed/UnityEngine.AssetBundleModule.dll" "/r:$managed/UnityEngine.UnityWebRequestModule.dll" "/r:$managed/UnityEngine.UnityWebRequestAssetBundleModule.dll" "/r:$managed/UnityEngine.UI.dll" "/r:$managed/UnityEngine.JSONSerializeModule.dll" "/r:$build/0_SoeSettings.dll" "/r:$harmony" $sceneSources
     if ($LASTEXITCODE) { throw 'Stock scene compilation failed' }
     Copy-Item -LiteralPath 'src/potato/stock-1125-map-ranges.tsv' -Destination $build
+    Copy-Item -LiteralPath 'src/potato/stock-1125-lower-mips.json' -Destination $build
+
+    $catalogSources = Get-ChildItem 'src/potato-parts' -Filter *.cs | Select-Object -ExpandProperty FullName
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /nowarn:0649 "/out:$build/KOE.PotatoParts.dll" $core $ui "/r:$build/0_SoeSettings.dll" "/r:$harmony" $catalogSources
+    if ($LASTEXITCODE) { throw 'Stock part catalog compilation failed' }
+    Copy-Item -LiteralPath 'src/potato-parts/stock-1125-parts.json' -Destination $build
 
     $vs = & 'C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -products '*' -property installationPath
     & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null

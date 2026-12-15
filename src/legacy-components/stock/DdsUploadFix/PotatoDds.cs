@@ -6,7 +6,7 @@ namespace DdsUploadFix
     internal static class PotatoDds
     {
         private const int HeaderSize = 128;
-        private const int MaxSide = 128;
+        private static int MaxSide => PotatoMemoryProfile.TextureSide;
         private static readonly string GameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
         private static readonly string Squad = Path.Combine(GameData, "Squad") + Path.DirectorySeparatorChar;
         internal static bool Enabled { get { return PotatoMemoryProfile.Enabled; } }

@@ -729,7 +729,7 @@ namespace Soe.Menu
             float width = region.Begin(ref optionScroll, 4 * row);
             DrawPotatoProfile(0, width, row, PotatoProfile.Off, "Off", true);
             DrawPotatoProfile(1, width, row, PotatoProfile.V512R2048, "512 MiB / 2048 MiB", true);
-            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "256 MiB / 1024 MiB", false);
+            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "256 MiB / 1024 MiB (experimental)", true);
             DrawPotatoProfile(3, width, row, PotatoProfile.V128R512, "128 MiB / 512 MiB", false);
             region.End(ref optionScroll, 4 * row);
         }
