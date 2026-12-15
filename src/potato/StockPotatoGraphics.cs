@@ -47,8 +47,6 @@ public sealed class StockPotatoGraphics : MonoBehaviour
         try
         {
             limits = new[] {
-                new Limit(nameof(GameSettings.SCREEN_RESOLUTION_WIDTH), Keep),
-                new Limit(nameof(GameSettings.SCREEN_RESOLUTION_HEIGHT), Keep),
                 new Limit(nameof(GameSettings.QUALITY_PRESET), value => 0),
                 new Limit(nameof(GameSettings.ANTI_ALIASING), value => 0),
                 new Limit(nameof(GameSettings.LIGHT_QUALITY), value => Math.Min((int)value, 1)),
@@ -70,7 +68,7 @@ public sealed class StockPotatoGraphics : MonoBehaviour
             {
                 harmony.Patch(AccessTools.DeclaredMethod(typeof(GameSettings), nameof(GameSettings.ApplySettings)),
                               prefix: Hook(nameof(ApplyLimits)), postfix: Hook(nameof(ApplyMipLimit)));
-                ApplyDisplay();
+                ApplyQualityLimits();
             }
         }
         catch (Exception error)
@@ -99,13 +97,11 @@ public sealed class StockPotatoGraphics : MonoBehaviour
     }
 
     private static HarmonyMethod Hook(string method) => new HarmonyMethod(typeof(StockPotatoGraphics), method);
-    private static object Keep(object value) => value;
-
     private IEnumerator ApplyAfterStartup()
     {
         while (HighLogic.LoadedScene != GameScenes.MAINMENU)
             yield return null;
-        ApplyDisplay();
+        ApplyQualityLimits();
         if (GameEvents.onGameSceneLoadRequested != null)
         {
             GameEvents.onGameSceneLoadRequested.Add(BeforeScene);
@@ -113,14 +109,11 @@ public sealed class StockPotatoGraphics : MonoBehaviour
         }
     }
 
-    private static void ApplyDisplay()
+    private static void ApplyQualityLimits()
     {
         ApplyLimits();
         QualitySettings.antiAliasing = 0;
         ApplyMipLimit();
-        int width = GameSettings.SCREEN_RESOLUTION_WIDTH, height = GameSettings.SCREEN_RESOLUTION_HEIGHT;
-        if (width > 0 && height > 0 && (Screen.width != width || Screen.height != height))
-            Screen.SetResolution(width, height, Screen.fullScreen);
     }
 
     private void OnDestroy()
@@ -155,9 +148,7 @@ public sealed class StockPotatoGraphics : MonoBehaviour
         return true;
     }
 
-    public static void ApplyLimits() => ApplyProfile(StartupOptions.ActivePotatoProfile);
-
-    private static void ApplyProfile(PotatoProfile profile)
+    public static void ApplyLimits()
     {
         foreach (var limit in limits)
         {
@@ -166,16 +157,6 @@ public sealed class StockPotatoGraphics : MonoBehaviour
             limit.Effective = limit.Clamp(limit.Preference);
         }
 
-        int width = (int)limits[0].Preference, height = (int)limits[1].Preference;
-        if (width > 0 && height > 0)
-        {
-            bool lower = profile == PotatoProfile.V256R1024;
-            double limitWidth = lower ? 640 : 1024;
-            double limitHeight = lower ? 360 : 576;
-            double scale = Math.Min(1, Math.Min(limitWidth / width, limitHeight / height));
-            limits[0].Effective = Math.Max(1, (int)Math.Round(width * scale));
-            limits[1].Effective = Math.Max(1, (int)Math.Round(height * scale));
-        }
         foreach (var limit in limits) limit.Field.SetValue(null, limit.Effective);
     }
 
@@ -237,7 +218,7 @@ public sealed class StockPotatoGraphics : MonoBehaviour
 
         if (bootProfile != PotatoProfile.Off)
         {
-            ApplyProfile(bootProfile);
+            ApplyLimits();
             SelectSavedTerrain(terrain, "Low");
             return;
         }

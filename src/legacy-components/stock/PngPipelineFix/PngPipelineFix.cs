@@ -178,6 +178,13 @@ namespace PngPipelineFix
 
         public static UnityWebRequest GetTexture(string url)
         {
+#if KOE_POTATO_MODE
+            if (PotatoStockPng.Enabled)
+            {
+                string projected = PotatoStockPng.ProjectUrl(url);
+                if (projected != null) return UnityWebRequestTexture.GetTexture(projected);
+            }
+#endif
             if (Window > 0 && !stopped)
             {
                 Init();
@@ -256,6 +263,9 @@ namespace PngPipelineFix
             jobs.Clear();
             lookup.Clear();
             sent.Clear();
+#if KOE_POTATO_MODE
+            PotatoStockPng.Report();
+#endif
             Debug.Log(
                 "[PngPipelineFix] Complete: window=" + Window
                 + "; used=" + Uses
@@ -323,7 +333,11 @@ namespace PngPipelineFix
         public static readonly EventVoid.OnEvent CompletionCallback = listener.End;
         public static void Apply()
         {
-            if (!KerbalOverEngineering.Options.Settings.Enabled("Stock.PngPipeline"))
+            bool enabled = KerbalOverEngineering.Options.Settings.Enabled("Stock.PngPipeline");
+#if KOE_POTATO_MODE
+            enabled |= PotatoStockPng.Enabled;
+#endif
+            if (!enabled)
                 return;
             if (harmony != null)
                 return;

@@ -31,7 +31,7 @@ namespace DdsUploadFix
                 view.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
                 bytes = pointer + view.PointerOffset;
                 length = originalLength;
-                if (originalLength >= 128 && PotatoDds.IsStockArt(path))
+                if (originalLength >= 128 && PotatoStockArt.Contains(path))
                 {
                     var candidate = new byte[128];
                     Marshal.Copy((IntPtr)bytes, candidate, 0, candidate.Length);

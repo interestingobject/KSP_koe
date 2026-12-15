@@ -11,7 +11,9 @@ internal static class PotatoMemoryProfile
     internal static bool Enabled => Profile == First || Profile == Second;
     internal static long RamBytes => (Profile == Second ? 1024L : 2048L) * 1024 * 1024;
     internal static int LoadingWorkers => Profile == Second ? 1 : 2;
-    internal static int TextureSide => Profile == Second ? 64 : 128;
+    internal static int TextureSide => Profile == Second ? 64 : 256;
+    internal static int BudgetSide(int width, int height) =>
+        Profile == Second ? Math.Max(width, height) : Math.Min(width, height);
 
     private static string Read()
     {

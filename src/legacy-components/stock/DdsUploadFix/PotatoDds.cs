@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 
 namespace DdsUploadFix
 {
@@ -7,24 +6,9 @@ namespace DdsUploadFix
     {
         private const int HeaderSize = 128;
         private static int MaxSide => PotatoMemoryProfile.TextureSide;
-        private static readonly string GameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
-        private static readonly string Squad = Path.Combine(GameData, "Squad") + Path.DirectorySeparatorChar;
         internal static bool Enabled { get { return PotatoMemoryProfile.Enabled; } }
         internal static int TrimmedTextures;
         internal static long OmittedBytes;
-
-        internal static bool IsStockArt(string full)
-        {
-            if (!full.StartsWith(Squad, StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            string relative = full.Substring(Squad.Length);
-            return relative.StartsWith("Parts" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || relative.StartsWith("Spaces" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || relative.StartsWith("Props" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || relative.StartsWith("Interiors" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || relative.StartsWith("zDeprecated" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        }
 
         internal static int SelectMipTail(byte[] header, long length)
         {
@@ -56,7 +40,7 @@ namespace DdsUploadFix
                 if ((width == 1 && height == 1) != (level == count - 1)) return 0;
                 int bytes = LevelSize(width, height, blockBytes);
                 payloadBytes += bytes;
-                if (Math.Max(width, height) > MaxSide)
+                if (PotatoMemoryProfile.BudgetSide(width, height) > MaxSide)
                 {
                     skip++;
                     skippedBytes += bytes;
@@ -66,7 +50,7 @@ namespace DdsUploadFix
                 width = Math.Max(1, width / 2);
                 height = Math.Max(1, height / 2);
             }
-            if (skip == 0 || count - skip < 2 ||
+            if (skip == 0 || count - skip < 2 || (baseWidth & 3) != 0 || (baseHeight & 3) != 0 ||
                 length != HeaderSize + (long)payloadBytes)
                 return 0;
 

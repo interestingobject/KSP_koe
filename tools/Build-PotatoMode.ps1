@@ -21,7 +21,7 @@ try {
     if ($LASTEXITCODE) { throw 'Runtime router compilation failed' }
 
     $dds = @(Get-ChildItem 'src/legacy-components/stock/DdsUploadFix' -Filter *.cs | Select-Object -ExpandProperty FullName)
-    $startup = @('src/potato/StockLoaderSettings.cs', 'src/core/SoeCommunityOwnership.cs', 'src/core/PotatoMemoryProfile.cs',
+    $startup = @('src/potato/StockLoaderSettings.cs', 'src/core/SoeCommunityOwnership.cs', 'src/core/PotatoMemoryProfile.cs', 'src/core/PotatoStockArt.cs',
         'src/legacy-components/core/Options/LoadingResources.cs')
     dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 /define:KOE_POTATO_MODE "/out:$build/SOE.KoeCandidate.Stock.DdsUploadFix.dll" $core "/r:$harmony" $dds $startup
     if ($LASTEXITCODE) { throw 'DDS compilation failed' }
@@ -65,7 +65,7 @@ try {
 
     $vs = & 'C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -products '*' -property installationPath
     & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null
-    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp src/potato/StockShaderCacheResidency.cpp "/Fo$build/" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib" Psapi.lib
+    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp src/potato/StockShaderCacheResidency.cpp src/potato/StockPngScale.cpp "/Fo$build/" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib" Psapi.lib Ole32.lib WindowsCodecs.lib
     if ($LASTEXITCODE) { throw 'Stock file redirection compilation failed' }
 } finally {
     Pop-Location
