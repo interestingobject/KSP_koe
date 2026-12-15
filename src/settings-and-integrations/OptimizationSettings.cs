@@ -5,6 +5,9 @@ using System.Linq;
 namespace Soe.Menu
 {
     internal enum OptimizationPreset { Custom, Low, Medium, High, Ultra }
+#if !KOE_RETOOLED
+    internal enum PotatoProfile { Off, V512R2048, V256R1024, V128R512 }
+#endif
 
     internal sealed class ModuleOption
     {
@@ -24,6 +27,10 @@ namespace Soe.Menu
     internal sealed class OptimizationSettings
     {
         internal const string PresetKey = "preset";
+#if !KOE_RETOOLED
+        private const string PotatoKey = "potato-mode";
+        internal PotatoProfile Potato { get; set; }
+#endif
         private const string CustomPrefix = "custom.";
         internal static readonly OptimizationPreset[] Presets = {
             OptimizationPreset.Low, OptimizationPreset.Medium, OptimizationPreset.High,
@@ -65,6 +72,15 @@ namespace Soe.Menu
                     if (Enum.TryParse(value, true, out preset) && Array.IndexOf(Presets, preset) >= 0)
                         Preset = preset;
                 }
+#if !KOE_RETOOLED
+                else if (key == PotatoKey)
+                {
+                    if (value == nameof(PotatoProfile.V512R2048))
+                        Potato = PotatoProfile.V512R2048;
+                    else
+                        Potato = PotatoProfile.Off;
+                }
+#endif
                 else if (bool.TryParse(value, out enabled))
                 {
                     if (Values.ContainsKey(key)) Values[key] = enabled;
@@ -97,6 +113,9 @@ namespace Soe.Menu
         internal IEnumerable<string> SaveLines(IEnumerable<string> existing)
         {
             var entries = new Dictionary<string, string>(StringComparer.Ordinal) { { PresetKey, Preset.ToString() } };
+#if !KOE_RETOOLED
+            entries.Add(PotatoKey, Potato.ToString());
+#endif
             foreach (var setting in Values) entries.Add(setting.Key, setting.Value ? "true" : "false");
             foreach (var module in Modules) entries.Add(CustomPrefix + module.Key, custom[module.Key] ? "true" : "false");
             foreach (string line in existing)

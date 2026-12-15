@@ -59,7 +59,11 @@ namespace Soe.Menu
         internal static readonly string DataDirectory = Path.Combine(
             Path.GetDirectoryName(Path.GetDirectoryName(typeof(StartupOptions).Assembly.Location)), "PluginData");
         private static string ConfigFile { get { return Path.Combine(DataDirectory, "options.cfg"); } }
-        private static readonly Dictionary<string, bool> Running = Read();
+        private static readonly OptimizationSettings RunningProfile = ReadProfile();
+        private static readonly Dictionary<string, bool> Running = RunningProfile.Values;
+#if !KOE_RETOOLED
+        public static bool PotatoModeEnabled { get { return RunningProfile.Potato == PotatoProfile.V512R2048; } }
+#endif
 
         public static bool CommunityInstalled
         {

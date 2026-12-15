@@ -1,0 +1,296 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.InteropServices;
+using System.Threading;
+using HarmonyLib;
+using Koe.Potato;
+using Soe.Menu;
+using UnityEngine;
+
+[KSPAddon(KSPAddon.Startup.Instantly, true)]
+public sealed unsafe class StockSceneMemory : MonoBehaviour
+{
+    private const string Owner = "koe.potato.scene-maps";
+    private static readonly Guid Stock = new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba");
+    private static readonly FieldInfo Data = AccessTools.DeclaredField(typeof(MapSO), "_data");
+    private static readonly Dictionary<string, SceneMapRange> Ranges = new Dictionary<string, SceneMapRange>(StringComparer.Ordinal);
+    private static MemoryMappedFile file;
+    private static int epoch;
+    [ThreadStatic] private static string recentName;
+    [ThreadStatic] private static SceneMapRange recentRange;
+    private CountRedirects count, countSwirl;
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool EnableOverlay(string original, string transformed, string swirlAlias, string swirlFile);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate int CountRedirects();
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibrary(string name);
+    [DllImport("kernel32", CharSet = CharSet.Ansi, ExactSpelling = true)]
+    private static extern IntPtr GetProcAddress(IntPtr name, string symbol);
+
+    private void Awake()
+    {
+        if (!StartupOptions.PotatoModeEnabled || Application.platform != RuntimePlatform.WindowsPlayer)
+        {
+            Destroy(this);
+            return;
+        }
+
+        var harmony = new Harmony(Owner);
+        try
+        {
+            if (typeof(MapSO).Assembly.ManifestModule.ModuleVersionId != Stock ||
+                Data == null || Data.FieldType != typeof(byte[]))
+                throw new NotSupportedException("MapSO assembly is different");
+
+            string runtime = Path.GetDirectoryName(Path.GetDirectoryName(typeof(StockSceneMemory).Assembly.Location));
+            string assets = Path.Combine(runtime, "PluginData", "Potato");
+            string game = KSPUtil.ApplicationRootPath;
+            string data = Path.GetFullPath(Application.dataPath);
+            string cache = Path.Combine(game, "KOE-cache", "potato");
+            string source = Path.Combine(data, "sharedassets9.assets");
+            string projected = Path.Combine(cache, "stock-1125-v4-sharedassets9.assets");
+            string swirlFile = Path.Combine(cache, JoolSwirlProjection.Name);
+            var ranges = SceneMapProjection.ReadRanges(Path.Combine(assets, "stock-1125-map-ranges.tsv"));
+            SceneMapProjection.Prepare(source, projected, ranges);
+            JoolSwirlProjection.Prepare(source + ".resS", swirlFile);
+            foreach (var range in ranges) Ranges.Add(range.Name, range);
+
+            // Keep the file open. Read-only windows are created separately for maps in use.
+            file = MemoryMappedFile.CreateFromFile(source, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+            foreach (string getter in new[] {
+                "GreyByte", "GreyFloat", "PixelByte", "GetPixelByte", "GetPixelFloat",
+                "GetPixelColor", "GetPixelColor32", "GetPixelHeightAlpha"
+            })
+            {
+                var method = AccessTools.DeclaredMethod(typeof(MapSO), getter, new[] { typeof(int), typeof(int) });
+                if (method == null) throw new MissingMethodException("MapSO." + getter);
+                harmony.Patch(method, transpiler: new HarmonyMethod(typeof(StockSceneMemory), nameof(Rewrite)));
+            }
+            var sizeGetter = AccessTools.PropertyGetter(typeof(MapSO), "Size");
+            harmony.Patch(sizeGetter, prefix: new HarmonyMethod(typeof(StockSceneMemory), nameof(Size)));
+            foreach (string compiler in new[] { "CompileGreyscale", "CompileHeightAlpha", "CompileRGB", "CompileRGBA" })
+                PatchCompiler(harmony, compiler, Type.EmptyTypes);
+            PatchCompiler(harmony, "CompileToTexture", new[] { typeof(byte) });
+            var writer = AccessTools.DeclaredMethod(typeof(MapSO), "SetPixel", new[] { typeof(int), typeof(int), typeof(byte) });
+            harmony.Patch(writer, prefix: new HarmonyMethod(typeof(StockSceneMemory), nameof(BeforeWrite)));
+            var native = LoadLibrary(Path.Combine(assets, "KoeStockAssetRedirect.dll"));
+            if (native == IntPtr.Zero) throw new InvalidOperationException("Asset redirect library was not loaded");
+            var install = Bind<EnableOverlay>(native, "KoeEnableSceneOverlay");
+            count = Bind<CountRedirects>(native, "KoeMapOverlayRedirectCount");
+            countSwirl = Bind<CountRedirects>(native, "KoeSwirlRedirectCount");
+            if (!install(source, projected, Path.Combine(data, JoolSwirlProjection.Name), swirlFile))
+                throw new InvalidOperationException("Unity file redirect unavailable");
+        }
+        catch (Exception error)
+        {
+            harmony.UnpatchAll(Owner);
+            file?.Dispose();
+            Ranges.Clear();
+            Debug.LogWarning("[KOE Potato Mode] Stock scene mapping unavailable: " + error.GetBaseException().Message);
+            Destroy(this);
+            return;
+        }
+        Debug.Log("[KOE Potato Mode] Registered stock map ranges=" + Ranges.Count);
+        DontDestroyOnLoad(gameObject);
+        GameEvents.onLevelWasLoadedGUIReady.Add(SceneReady);
+        StartCoroutine(ReportRedirects());
+        StartCoroutine(RetireUnusedMaps());
+    }
+
+    private static T Bind<T>(IntPtr native, string entry)
+    {
+        IntPtr address = GetProcAddress(native, entry);
+        if (address == IntPtr.Zero) throw new MissingMethodException(entry);
+        return (T)(object)Marshal.GetDelegateForFunctionPointer(address, typeof(T));
+    }
+
+    private IEnumerator ReportRedirects()
+    {
+        while (HighLogic.LoadedScene != GameScenes.MAINMENU)
+            yield return null;
+        Debug.Log("[KOE Potato Mode] Unity redirected stock scene opens=" + count() + "; Jool texture opens=" + countSwirl());
+    }
+
+    private void SceneReady(GameScenes scene)
+    {
+        if (scene == GameScenes.SPACECENTER || scene == GameScenes.TRACKSTATION || scene == GameScenes.MAINMENU)
+            StartCoroutine(RetireEffects(scene));
+    }
+
+    private static IEnumerator RetireEffects(GameScenes scene)
+    {
+        // Let the previous scene's transient sources finish before touching their clips.
+        yield return new WaitForSecondsRealtime(2);
+        if (HighLogic.LoadedScene != scene) yield break;
+        var owned = new HashSet<AudioClip>();
+        foreach (var source in Resources.FindObjectsOfTypeAll<AudioSource>())
+            if (source != null && source.isPlaying && source.clip != null)
+                owned.Add(source.clip);
+        int released = 0;
+        foreach (var clip in Resources.FindObjectsOfTypeAll<AudioClip>())
+        {
+            if (clip == null || clip.preloadAudioData || clip.loadState != AudioDataLoadState.Loaded ||
+                clip.loadType != AudioClipLoadType.CompressedInMemory ||
+                !StockEffectAudio.PreloadFlag.ContainsKey(clip.name) || owned.Contains(clip))
+                continue;
+            if (clip.UnloadAudioData()) ++released;
+        }
+        if (released != 0)
+            Debug.Log("[KOE Potato Mode] Stock effect audio released=" + released);
+    }
+
+    private void OnDestroy()
+    {
+        GameEvents.onLevelWasLoadedGUIReady.Remove(SceneReady);
+    }
+
+    private IEnumerator RetireUnusedMaps()
+    {
+        var delay = new WaitForSecondsRealtime(2);
+        while (true)
+        {
+            yield return delay;
+            int now = Interlocked.Increment(ref epoch);
+            int detached = 0;
+            foreach (var range in Ranges.Values)
+            {
+                if (Volatile.Read(ref range.Window) == null || now - Volatile.Read(ref range.UsedInEpoch) < 6)
+                    continue;
+                lock (range)
+                {
+                    if (now - Volatile.Read(ref range.UsedInEpoch) >= 6)
+                    {
+                        Volatile.Write(ref range.Window, null);
+                        ++detached;
+                    }
+                }
+            }
+            if (detached != 0)
+                Debug.Log("[KOE Potato Mode] Terrain map windows retired=" + detached);
+        }
+    }
+
+    private static StockMapWindow WindowFor(SceneMapRange range)
+    {
+        int now = Volatile.Read(ref epoch);
+        if (Volatile.Read(ref range.UsedInEpoch) != now)
+            Volatile.Write(ref range.UsedInEpoch, now);
+        var resident = Volatile.Read(ref range.Window);
+        if (resident != null) return resident;
+        lock (range)
+        {
+            if (range.Window == null)
+                Volatile.Write(ref range.Window, new StockMapWindow(file, range.Offset, range.Length));
+            return range.Window;
+        }
+    }
+
+    private static void PatchCompiler(Harmony harmony, string name, Type[] parameters)
+    {
+        var method = AccessTools.DeclaredMethod(typeof(MapSO), name, parameters);
+        harmony.Patch(method,
+            prefix: new HarmonyMethod(typeof(StockSceneMemory), nameof(BeforeCompile)),
+            finalizer: new HarmonyMethod(typeof(StockSceneMemory), nameof(AfterCompile)));
+    }
+
+    private static SceneMapRange Find(MapSO map)
+    {
+        string name = map.MapName;
+        if (ReferenceEquals(name, recentName))
+            return recentRange;
+        SceneMapRange candidate;
+        if (name == null || !Ranges.TryGetValue(name, out candidate) ||
+            candidate.Width != map.Width || candidate.Height != map.Height || candidate.Channels != map.BitsPerPixel)
+            return null;
+        recentName = name;
+        recentRange = candidate;
+        return candidate;
+    }
+
+    public static bool Size(MapSO __instance, byte[] ____data, ref int __result)
+    {
+        if (____data == null || ____data.Length != 0) return true;
+        var range = Find(__instance);
+        if (range == null) return true;
+        __result = range.Length;
+        return false;
+    }
+
+    public static byte Read(byte[] data, int index, MapSO owner)
+    {
+        if (data != null && data.Length == 0)
+        {
+            var range = Find(owner);
+            if (range != null)
+            {
+                if ((uint)index >= (uint)range.Length) throw new IndexOutOfRangeException();
+                var window = WindowFor(range);
+                byte value = window.Pointer[index];
+                GC.KeepAlive(window);
+                return value;
+            }
+        }
+        return data[index];
+    }
+
+    public static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        int arrays = code.FindAll(op => op.LoadsField(Data)).Count;
+        int reads = code.FindAll(op => op.opcode == OpCodes.Ldelem_U1).Count;
+        if (reads == 0 || arrays != reads)
+            throw new NotSupportedException("Map reader changed: " + __originalMethod.Name + " (owners="
+                + string.Join(",", (IEnumerable<string>)Harmony.GetPatchInfo(__originalMethod)?.Owners ?? new string[0]) + ")");
+        var read = AccessTools.DeclaredMethod(typeof(StockSceneMemory), nameof(Read));
+        foreach (var instruction in code)
+        {
+            if (instruction.opcode != OpCodes.Ldelem_U1)
+            {
+                yield return instruction;
+                continue;
+            }
+            var load = new CodeInstruction(OpCodes.Ldarg_0);
+            load.labels.AddRange(instruction.labels);
+            load.blocks.AddRange(instruction.blocks);
+            yield return load;
+            yield return new CodeInstruction(OpCodes.Call, read);
+        }
+    }
+
+    private static byte[] Expand(MapSO map, ref byte[] backing)
+    {
+        if (backing == null || backing.Length != 0) return null;
+        var range = Find(map);
+        if (range == null) return null;
+        var restored = new byte[range.Length];
+        var window = WindowFor(range);
+        Marshal.Copy((IntPtr)window.Pointer, restored, 0, range.Length);
+        GC.KeepAlive(window);
+        byte[] previous = backing;
+        backing = restored;
+        return previous;
+    }
+
+    public static void BeforeWrite(MapSO __instance, ref byte[] ____data)
+    {
+        Expand(__instance, ref ____data);
+    }
+
+    public static void BeforeCompile(MapSO __instance, ref byte[] ____data, out byte[] __state)
+    {
+        __state = Expand(__instance, ref ____data);
+    }
+
+    public static void AfterCompile(ref byte[] ____data, byte[] __state)
+    {
+        if (__state != null) ____data = __state;
+    }
+}

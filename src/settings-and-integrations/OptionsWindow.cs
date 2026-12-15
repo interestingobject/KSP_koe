@@ -26,7 +26,7 @@ namespace Soe.Menu
         private static readonly Color Accent = new Color32(205, 229, 113, 255);
         private static readonly Color Light = new Color32(236, 238, 246, 255);
         private static readonly Color Muted = new Color32(184, 196, 205, 255);
-        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Experimental }
+        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Experimental, Potato }
         private static bool CloudPackAvailable { get { return StartupOptions.AssemblyInstalled("EVEManager"); } }
         private static bool FreeIvaAvailable { get { return StartupOptions.AssemblyInstalled("FreeIva"); } }
         private static bool CameraToolsAvailable { get { return StartupOptions.AssemblyInstalled("CameraTools"); } }
@@ -530,6 +530,7 @@ namespace Soe.Menu
             var region = new ListRegion(new Rect(rect.x + 3, rect.y + 45, rect.width - 6, rect.height - 48));
             const float rowHeight = 40;
             float content = rowHeight * (2 + (SectionAvailable(Section.Experimental) ? 1 : 0) +
+                (SectionAvailable(Section.Potato) ? 1 : 0) +
                 (communityAvailable ? 1 : 0) + (farAvailable ? 1 : 0) +
                 (fireflyAvailable ? 1 : 0) + (parallaxAvailable ? 1 : 0) + (waterfallAvailable ? 1 : 0) +
                 (planetShineAvailable ? 1 : 0) +
@@ -537,6 +538,7 @@ namespace Soe.Menu
             float width = region.Begin(ref sectionScroll, content);
             float y = 0;
             DrawSection(Section.Stock, "STOCK", width, rowHeight, ref y);
+            DrawSection(Section.Potato, "POTATO MODE", width, rowHeight, ref y);
             DrawSection(Section.Community, "KSPCF", width, rowHeight, ref y);
             DrawSection(Section.Far, "FAR", width, rowHeight, ref y);
             DrawSection(Section.Firefly, "FIREFLY", width, rowHeight, ref y);
@@ -564,6 +566,7 @@ namespace Soe.Menu
         {
             switch (entry)
             {
+                case Section.Potato:
                 case Section.Experimental:
 #if KOE_RETOOLED
                     return false;
@@ -610,6 +613,10 @@ namespace Soe.Menu
             string sectionName, description;
             switch (section)
             {
+                case Section.Potato:
+                    sectionName = "Potato Mode";
+                    description = "Experimental memory profiles for stock KSP 1.12.5. Select a target, save and restart.";
+                    break;
                 case Section.Experimental:
                     sectionName = "Experimental";
                     description = "Optional performance experiments for the reviewed stock runtime.";
@@ -663,6 +670,13 @@ namespace Soe.Menu
             GUI.Label(new Rect(intro.x + 11, intro.y + 8, intro.width - 22, intro.height - 14), description, paragraph);
 
             float listTop = rect.y + 91;
+#if !KOE_RETOOLED
+            if (section == Section.Potato)
+            {
+                DrawPotatoProfiles(new Rect(rect.x, listTop, rect.width, rect.yMax - listTop));
+                return;
+            }
+#endif
             if (section == Section.Stock && availableModules.Count != 0)
             {
                 DrawPresetBar(new Rect(rect.x, listTop, rect.width, 26));
@@ -705,6 +719,35 @@ namespace Soe.Menu
                 }
             }
         }
+
+#if !KOE_RETOOLED
+        private void DrawPotatoProfiles(Rect rect)
+        {
+            DrawListFrame(rect, "Memory targets (VRAM / RAM)");
+            var region = new ListRegion(new Rect(rect.x + 6, rect.y + 29, rect.width - 12, rect.height - 35));
+            const float row = 46;
+            float width = region.Begin(ref optionScroll, 4 * row);
+            DrawPotatoProfile(0, width, row, PotatoProfile.Off, "Off", true);
+            DrawPotatoProfile(1, width, row, PotatoProfile.V512R2048, "512 MiB / 2048 MiB", true);
+            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "256 MiB / 1024 MiB", false);
+            DrawPotatoProfile(3, width, row, PotatoProfile.V128R512, "128 MiB / 512 MiB", false);
+            region.End(ref optionScroll, 4 * row);
+        }
+
+        private void DrawPotatoProfile(int index, float width, float height, PotatoProfile target, string title, bool available)
+        {
+            bool wasEnabled = GUI.enabled;
+            GUI.enabled = wasEnabled && available;
+            if (ListButton(new Rect(0, index * height, width, height - 4),
+                available ? title : title + " (pending)", profile.Potato == target, -1) && profile.Potato != target)
+            {
+                profile.Potato = target;
+                dirty = true;
+                status = "";
+            }
+            GUI.enabled = wasEnabled;
+        }
+#endif
 
         private void RefreshAvailableModules()
         {
@@ -784,6 +827,14 @@ namespace Soe.Menu
             float top = art.yMax + 10;
             var viewport = new Rect(art.x, top + 29, art.width, rect.yMax - top - 37);
             Well(new Rect(art.x, top + 18, art.width, rect.yMax - top - 18));
+            if (section == Section.Potato)
+            {
+                GUI.Label(new Rect(viewport.x + 8, top + 24, viewport.width - 16, 26), "Memory budget", heading);
+                GUI.Label(new Rect(viewport.x + 8, top + 55, viewport.width - 16, viewport.height - 30),
+                    "The first profile streams stock terrain maps, limits part texture detail and releases "
+                    + "audio and font backing during startup. Its memory targets are under test.", paragraph);
+                return;
+            }
             if (selected < 0)
             {
                 GUI.Label(new Rect(viewport.x + 8, top + 24, viewport.width - 16, 26), "Option details", heading);

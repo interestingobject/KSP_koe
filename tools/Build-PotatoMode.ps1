@@ -1,0 +1,61 @@
+param(
+    [Parameter(Mandatory)][string]$GameRoot,
+    [Parameter(Mandatory)][string]$Harmony,
+    [Parameter(Mandatory)][string]$Output
+)
+
+$ErrorActionPreference = 'Stop'
+$managed = Join-Path (Resolve-Path -LiteralPath $GameRoot) 'KSP_x64_Data/Managed'
+$harmony = (Resolve-Path -LiteralPath $Harmony).Path
+$build = [IO.Path]::GetFullPath($Output)
+$null = New-Item -ItemType Directory -Path $build -Force
+
+$sdk = dotnet --list-sdks | Select-Object -Last 1
+if ($sdk -notmatch '^([^ ]+) \[(.+)\]$') { throw 'A local .NET SDK is required' }
+$compiler = Join-Path $Matches[2] "$($Matches[1])/Roslyn/bincore/csc.dll"
+$core = @('mscorlib.dll','System.dll','System.Core.dll','Assembly-CSharp.dll','UnityEngine.CoreModule.dll') |
+    ForEach-Object { "/r:$managed/$_" }
+Push-Location (Split-Path $PSScriptRoot)
+try {
+    $dds = @(Get-ChildItem 'src/legacy-components/stock/DdsUploadFix' -Filter *.cs | Select-Object -ExpandProperty FullName)
+    $startup = @('src/potato/StockLoaderSettings.cs', 'src/core/SoeCommunityOwnership.cs', 'src/core/PotatoMemoryProfile.cs',
+        'src/legacy-components/core/Options/LoadingResources.cs')
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 /define:KOE_POTATO_MODE "/out:$build/SOE.KoeCandidate.Stock.DdsUploadFix.dll" $core "/r:$harmony" $dds $startup
+    if ($LASTEXITCODE) { throw 'DDS compilation failed' }
+
+    $png = @(Get-ChildItem 'src/legacy-components/stock/PngPipelineFix' -Filter *.cs | Select-Object -ExpandProperty FullName)
+    $web = @('UnityEngine.ImageConversionModule.dll','UnityEngine.UnityWebRequestModule.dll',
+        'UnityEngine.UnityWebRequestTextureModule.dll') | ForEach-Object { "/r:$managed/$_" }
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /define:KOE_POTATO_MODE,POTATO_PNG "/out:$build/SOE.KoeCandidate.Stock.PngPipeline.dll" $core $web "/r:$harmony" $png $startup
+    if ($LASTEXITCODE) { throw 'PNG compilation failed' }
+
+    $pqs = @(Get-ChildItem 'src/legacy-components/stock/PqsNoiseFix' -Filter *.cs | Select-Object -ExpandProperty FullName)
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /define:KOE_POTATO_MODE,POTATO_PQS "/out:$build/SOE.KoeCandidate.Stock.PqsNoisePreparation.dll" $core "/r:$harmony" $pqs $startup
+    if ($LASTEXITCODE) { throw 'PQS compilation failed' }
+
+    $names=@('OptionsWindow','StartupOptions','OptimizationSettings','MultiCorePhysics','ParallaxStartup','FlightModCompatibility','MethodContract','FarForceKernels',
+        'VisualBugfixes','DeferredSsrFix','CloudDdsMappedStream','CloudDdsUpload','CloudCompressedBacking',
+        'CloudRenderTextureBacking','CloudAlphaNames','CloudTargetLifetime','CloudCurveBake','CloudDensityCurveLength',
+        'ScattererMotionMatrices','ScattererMotionKernel','StockPqsTangentNormals','PqsVoronoiOrdered',
+        'StockPqsVoronoiCrater','OptionalInteriorPatches','CameraToolsToolbar','PlanetShineLighting',
+        'EveCurveKernel','FarForceAtoms','PotatoAudioBacking')
+    $sources=$names | ForEach-Object {"src/settings-and-integrations/$_.cs"}
+    $ui=Get-ChildItem -LiteralPath $managed -File -Filter 'UnityEngine.*Module.dll' |
+        Where-Object Name -ne 'UnityEngine.CoreModule.dll' | ForEach-Object {"/r:$($_.FullName)"}
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 /nowarn:0618 /define:SOE_CLOUD_RELEASE "/out:$build/0_SoeSettings.dll" $core $ui "/r:$harmony" "/r:$managed/UnityEngine.UI.dll" $sources
+    if ($LASTEXITCODE) { throw 'Options compilation failed' }
+
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.VerifiedFontMemory.dll" $core $ui "/r:$build/0_SoeSettings.dll" src/resource-lifetime/VerifiedFontAtlasMemory.cs src/resource-lifetime/PotatoStreamedFontAtlases.cs
+    if ($LASTEXITCODE) { throw 'Font backing compilation failed' }
+
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.PotatoScene.dll" $core "/r:$managed/UnityEngine.AudioModule.dll" "/r:$managed/KSPAssets.dll" "/r:$managed/UnityEngine.AssetBundleModule.dll" "/r:$managed/UnityEngine.UnityWebRequestModule.dll" "/r:$managed/UnityEngine.UnityWebRequestAssetBundleModule.dll" "/r:$build/0_SoeSettings.dll" "/r:$harmony" src/potato/SceneMapProjection.cs src/potato/StockSceneMemory.cs src/potato/JoolSwirlProjection.cs src/potato/StockTerrainPool.cs src/potato/StockMapWindow.cs src/potato/StockEffectAudio.cs src/potato/StockGuideFileLoading.cs
+    if ($LASTEXITCODE) { throw 'Stock scene compilation failed' }
+    Copy-Item -LiteralPath 'src/potato/stock-1125-map-ranges.tsv' -Destination $build
+
+    $vs = & 'C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -products '*' -property installationPath
+    & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null
+    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp "/Fo$build/StockAssetRedirect.obj" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib"
+    if ($LASTEXITCODE) { throw 'Stock file redirection compilation failed' }
+} finally {
+    Pop-Location
+}
