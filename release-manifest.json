@@ -69,7 +69,7 @@
     "GameData/KerbalOverEngineering/PluginData/RingTiles/Jool_Ring.ringmap": "5f4724a1914982c51b953188f428cf42e19d2513929067dc2b3b1dde31d4b568",
     "GameData/KerbalOverEngineering/PluginData/RingTiles/rings.tsv": "6618fe0096c5ea8cec92ec9e7094d4fbff81bcd1319df5520f27f423e5c328ce",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Compatibility/Waterfall/WaterfallPlumeTransitions.cfg.koefile": "4324db3e00f98b9ddaf5cc8c60cb406497e841159ee5aa071a3f9f2a8bc3b4dc",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/files.tsv": "efafba4e5e9c4a93e4930921e252ce70b499ab6b832ab76252b988677977c8b1",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/files.tsv": "71f5cfdb657f82260f15686108d911b6baf65092535f9c4d6cb8e98fa72d28ce",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/KerbalOverEngineering.version.koefile": "0ed66b139f652ead0280b412303eaf93b08c8fe1e010525c2062385a2c61157e",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/LICENSE.koefile": "858acd5fc097dd23706be5da522573331e1639a3edf7ad3cc51f38a63881a806",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/licenses/Deferred-GPL-3.0.txt.koefile": "d491ca45a499bf5fd4b1bcdf58fd53b10283e4f3a49c4b86ccc2fe3bec1d6aab",
@@ -307,9 +307,9 @@
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/Plugins/KOE.Retooled.StockResidency.dll.koefile": "d331fc30c62a4ee007c8875577f3eb7a523facd62285dcea8de9a8cd48caf3b6",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/Retooled-1.13/Plugins/KOE.Retooled.VerifiedFontBacking.dll.koefile": "3bc59eed8e3a514f8627f7df611e6c434aa351d9a911da12c0de0e3c725c535f",
     "GameData/KerbalOverEngineering/Plugins/0_KOE.RuntimeRouter.dll": "03d0dcc7a198cec07ab29cd45926d90ab63ac7715a14785fcce53919992e46a3",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/PluginData/Potato/KoeStockAssetRedirect.dll.koefile": "6409944738abc1e63a2d664ff923d7cdee54180283a23248e678fb645ed760e5",
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/PluginData/Potato/KoeStockAssetRedirect.dll.koefile": "47f36195c92378edff6e6a6f7a9a61f6a13a043e55b94a4b6cb12bb618eb6831",
     "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/PluginData/Potato/stock-1125-map-ranges.tsv.koefile": "6b9e2799eec7b4057d67dc70e216a736889b92149cda54412524c5e76007a390",
-    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.PotatoScene.dll.koefile": "7716a577340bb1293de605ddf13ea7638e19de75a654aa97a33eae94c522ab7c"
+    "GameData/KerbalOverEngineering/PluginData/Runtimes/1.12.5/Plugins/KOE.PotatoScene.dll.koefile": "3d9dd1e4fa174a2b1d0f3497c551a5155b2212ebc88d2976ddb7cb013c673ea8"
   },
   "retail_base_commit": "9b4916cc844d4295f28c13b4fc648c716daf2744",
   "runtime_payloads": {

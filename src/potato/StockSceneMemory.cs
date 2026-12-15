@@ -23,11 +23,14 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     private static int epoch;
     [ThreadStatic] private static string recentName;
     [ThreadStatic] private static SceneMapRange recentRange;
-    private CountRedirects count, countSwirl;
+    private CountRedirects count, countSwirl, countAtlas;
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private delegate bool EnableOverlay(string original, string transformed, string swirlAlias, string swirlFile);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool EnableAtlasOverlay(string original, string projected);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate int CountRedirects();
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -88,6 +91,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             countSwirl = Bind<CountRedirects>(native, "KoeSwirlRedirectCount");
             if (!install(source, projected, Path.Combine(data, JoolSwirlProjection.Name), swirlFile))
                 throw new InvalidOperationException("Unity file redirect unavailable");
+            InstallAtlasOverlay(native, data, cache);
         }
         catch (Exception error)
         {
@@ -105,6 +109,25 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         StartCoroutine(RetireUnusedMaps());
     }
 
+    private void InstallAtlasOverlay(IntPtr native, string data, string cache)
+    {
+        try
+        {
+            string original = Path.Combine(data, "sharedassets0.assets");
+            string projected = Path.Combine(cache, "stock-1125-inline-font-atlases.assets");
+            StockAtlasProjection.Prepare(original, projected);
+            var install = Bind<EnableAtlasOverlay>(native, "KoeEnableAtlasOverlay");
+            var reads = Bind<CountRedirects>(native, "KoeAtlasOverlayRedirectCount");
+            if (!install(original, projected))
+                throw new InvalidOperationException("Unity font archive redirect unavailable");
+            countAtlas = reads;
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[KOE Potato Mode] Font archive projection unavailable: " + error.GetBaseException().Message);
+        }
+    }
+
     private static T Bind<T>(IntPtr native, string entry)
     {
         IntPtr address = GetProcAddress(native, entry);
@@ -117,6 +140,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         while (HighLogic.LoadedScene != GameScenes.MAINMENU)
             yield return null;
         Debug.Log("[KOE Potato Mode] Unity redirected stock scene opens=" + count() + "; Jool texture opens=" + countSwirl());
+        if (countAtlas != null) Debug.Log("[KOE Potato Mode] Compact font archive opens=" + countAtlas());
     }
 
     private void SceneReady(GameScenes scene)

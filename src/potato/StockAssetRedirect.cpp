@@ -21,6 +21,8 @@ struct Route {
 };
 Route scene{L"sharedassets9.assets"};
 Route swirl{L"koe_potato_jool_rgb8.resS"};
+Route atlas{L"sharedassets0.assets"};
+LONG atlasActive = 0;
 
 Route* Lookup(LPCWSTR path) {
     if (!path || !InterlockedCompareExchange(&active, 0, 0)) return nullptr;
@@ -30,6 +32,7 @@ Route* Lookup(LPCWSTR path) {
     Route* route = nullptr;
     if (_wcsicmp(leaf, scene.leaf) == 0) route = &scene;
     else if (_wcsicmp(leaf, swirl.leaf) == 0) route = &swirl;
+    else if (InterlockedCompareExchange(&atlasActive, 0, 0) && _wcsicmp(leaf, atlas.leaf) == 0) route = &atlas;
     if (!route) return nullptr;
     wchar_t qualified[PathCapacity];
     DWORD size = GetFullPathNameW(path, PathCapacity, qualified, nullptr);
@@ -147,4 +150,14 @@ extern "C" __declspec(dllexport) LONG WINAPI KoeMapOverlayRedirectCount() {
 
 extern "C" __declspec(dllexport) LONG WINAPI KoeSwirlRedirectCount() {
     return InterlockedCompareExchange(&swirl.redirects, 0, 0);
+}
+
+extern "C" __declspec(dllexport) BOOL WINAPI KoeEnableAtlasOverlay(LPCWSTR original, LPCWSTR projection) {
+    if (InterlockedCompareExchange(&atlasActive, 0, 0) || !Configure(atlas, original, projection)) return FALSE;
+    InterlockedExchange(&atlasActive, 1);
+    return TRUE;
+}
+
+extern "C" __declspec(dllexport) LONG WINAPI KoeAtlasOverlayRedirectCount() {
+    return InterlockedCompareExchange(&atlas.redirects, 0, 0);
 }
