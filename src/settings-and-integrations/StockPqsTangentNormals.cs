@@ -15,6 +15,9 @@ namespace Soe.Menu
     public sealed class StockPqsTangentNormals : MonoBehaviour
     {
         private const string Owner = "StockOverEngineering.Stock.PqsTangentNormals";
+#if SOE_CLOUD_RELEASE
+        [ThreadStatic] private static List<Vector3> normalBuffer;
+#endif
 #if !SOE_CLOUD_RELEASE
         private static readonly HashSet<int> CheckedBodies = new HashSet<int>();
 #endif
@@ -39,6 +42,8 @@ namespace Soe.Menu
                     throw new NotSupportedException("Stock PQS tangent building is unavailable or already patched.");
 #if SOE_CLOUD_RELEASE
                 harmony.Patch(target, transpiler: Patch("ReadNormalsOnce"));
+                if (StartupOptions.PotatoModeEnabled)
+                    Debug.Log("[KOE Potato Mode] Terrain tangent calculations reuse a normal buffer");
 #else
                 bool verify = Environment.GetEnvironmentVariable("SOE_PQS_TANGENT_ORACLE") == "1";
                 if (verify)
@@ -89,7 +94,23 @@ namespace Soe.Menu
                     throw new NotSupportedException("PQS may modify the input mesh while building tangents.");
             }
 
-            var inputNormals = generator.DeclareLocal(typeof(Vector3[]));
+            Type normalsType = typeof(Vector3[]);
+            var read = new CodeInstruction(OpCodes.Callvirt, getter);
+#if SOE_CLOUD_RELEASE
+            if (StartupOptions.PotatoModeEnabled)
+            {
+                int normalElement = site + 4;
+                if (normalElement >= code.Count || code[site + 1].opcode != OpCodes.Dup ||
+                    code[site + 2].opcode != OpCodes.Pop || code[site + 3].opcode != OpCodes.Ldloc_2 ||
+                    code[normalElement].opcode != OpCodes.Ldelem || !Equals(code[normalElement].operand, typeof(Vector3)))
+                    throw new NotSupportedException("The stock PQS normal element read has changed.");
+                normalsType = typeof(List<Vector3>);
+                read = new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(StockPqsTangentNormals), nameof(ReadReusableNormals)));
+                code[normalElement].opcode = OpCodes.Callvirt;
+                code[normalElement].operand = AccessTools.PropertyGetter(normalsType, "Item");
+            }
+#endif
+            var inputNormals = generator.DeclareLocal(normalsType);
             var original = generator.DefineLabel();
             code[0].labels.Add(original);
             code[site - 2].opcode = OpCodes.Nop;
@@ -104,11 +125,20 @@ namespace Soe.Menu
                 new CodeInstruction(OpCodes.Ble, original),
                 new CodeInstruction(OpCodes.Ldarg_0),
                 new CodeInstruction(OpCodes.Ldfld, mesh),
-                new CodeInstruction(OpCodes.Callvirt, getter),
+                read,
                 new CodeInstruction(OpCodes.Stloc, inputNormals)
             });
             return code;
         }
+
+#if SOE_CLOUD_RELEASE
+        public static List<Vector3> ReadReusableNormals(Mesh mesh)
+        {
+            var buffer = normalBuffer ?? (normalBuffer = new List<Vector3>(mesh.vertexCount));
+            mesh.GetNormals(buffer);
+            return buffer;
+        }
+#endif
 
 #if !SOE_CLOUD_RELEASE
         private static void StartSample(PQ __0, out long __state)

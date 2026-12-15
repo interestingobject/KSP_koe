@@ -14,8 +14,8 @@ public sealed class StockTerrainPool : MonoBehaviour
     private const string Owner = "koe.potato.terrain-pool";
     private const int Initial = 128;
     private const int Growth = 64;
-    private const int Reserve = 128;
-    private const int ExtraBeforeTrim = 96;
+    private const int Reserve = 64;
+    private const int ExtraBeforeTrim = 64;
     private static PQSCache pool;
 
     private AccessTools.FieldRef<PQSCache, Stack<PQ>> available;
@@ -65,7 +65,7 @@ public sealed class StockTerrainPool : MonoBehaviour
 
     private IEnumerator RetireUnused()
     {
-        var interval = new WaitForSecondsRealtime(2);
+        var interval = new WaitForSecondsRealtime(1);
         var timer = new Stopwatch();
         int excessChecks = 0;
         while (true)
@@ -79,7 +79,7 @@ public sealed class StockTerrainPool : MonoBehaviour
             }
 
             // Camera movement and body transitions can briefly return most tiles.
-            if (++excessChecks < 4)
+            if (++excessChecks < 2)
                 continue;
 
             excessChecks = 0;
@@ -89,7 +89,7 @@ public sealed class StockTerrainPool : MonoBehaviour
             bool blocked = false;
             while (!blocked && owner != null && ReferenceEquals(owner, pool) &&
                    free != null && ReferenceEquals(free, available(owner)) &&
-                   free.Count == unassigned(owner) && free.Count > Reserve + Growth)
+                   free.Count == unassigned(owner) && free.Count > Reserve)
             {
                 timer.Restart();
                 for (int i = 0; i < 32 && free.Count > Reserve && timer.Elapsed.TotalMilliseconds < 1; ++i)

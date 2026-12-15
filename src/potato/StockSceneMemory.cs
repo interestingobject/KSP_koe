@@ -7,9 +7,11 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using HarmonyLib;
 using Koe.Potato;
 using Soe.Menu;
+using Unity.Jobs.LowLevel.Unsafe;
 using UnityEngine;
 
 [KSPAddon(KSPAddon.Startup.Instantly, true)]
@@ -24,6 +26,8 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     [ThreadStatic] private static string recentName;
     [ThreadStatic] private static SceneMapRange recentRange;
     private CountRedirects count, countSwirl, countAtlas;
+    private ReleaseCachePages releaseCachePages;
+    private StockFontDemand fontDemand;
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -33,6 +37,8 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     private delegate bool EnableAtlasOverlay(string original, string projected);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate int CountRedirects();
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate ulong ReleaseCachePages(uint limitMiB);
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibrary(string name);
     [DllImport("kernel32", CharSet = CharSet.Ansi, ExactSpelling = true)]
@@ -92,6 +98,9 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             if (!install(source, projected, Path.Combine(data, JoolSwirlProjection.Name), swirlFile))
                 throw new InvalidOperationException("Unity file redirect unavailable");
             InstallAtlasOverlay(native, data, cache);
+            IntPtr cacheRelease = GetProcAddress(native, "KoeReleaseWarmShaderCachePages");
+            if (cacheRelease != IntPtr.Zero)
+                releaseCachePages = (ReleaseCachePages)Marshal.GetDelegateForFunctionPointer(cacheRelease, typeof(ReleaseCachePages));
         }
         catch (Exception error)
         {
@@ -103,23 +112,45 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             return;
         }
         Debug.Log("[KOE Potato Mode] Registered stock map ranges=" + Ranges.Count);
+        if (JobsUtility.JobWorkerCount > 2) JobsUtility.JobWorkerCount = 2;
         DontDestroyOnLoad(gameObject);
         GameEvents.onLevelWasLoadedGUIReady.Add(SceneReady);
+        if (fontDemand != null) StartCoroutine(fontDemand.RetireUnused());
         StartCoroutine(ReportRedirects());
         StartCoroutine(RetireUnusedMaps());
     }
 
     private void InstallAtlasOverlay(IntPtr native, string data, string cache)
     {
+        string original = Path.Combine(data, "sharedassets0.assets");
+        StockFontDemand demand = null;
         try
         {
-            string original = Path.Combine(data, "sharedassets0.assets");
-            string projected = Path.Combine(cache, "stock-1125-inline-font-atlases.assets");
-            StockAtlasProjection.Prepare(original, projected);
             var install = Bind<EnableAtlasOverlay>(native, "KoeEnableAtlasOverlay");
             var reads = Bind<CountRedirects>(native, "KoeAtlasOverlayRedirectCount");
-            if (!install(original, projected))
-                throw new InvalidOperationException("Unity font archive redirect unavailable");
+            try
+            {
+                if (!SystemInfo.SupportsTextureFormat(TextureFormat.Alpha8))
+                    throw new NotSupportedException("Alpha8 uploads are unavailable");
+                string projected = Path.Combine(cache, "stock-1125-dormant-font-atlases.assets");
+                string bank = Path.Combine(cache, "stock-1125-compact-atlases.a8");
+                StockDormantAtlasArchive.Prepare(original, projected, bank);
+                demand = new StockFontDemand(bank);
+                if (!install(original, projected)) throw new InvalidOperationException("Unity font archive redirect unavailable");
+                fontDemand = demand;
+                countAtlas = reads;
+                Debug.Log("[KOE Potato Mode] Verified stock atlas bank ready");
+                return;
+            }
+            catch (Exception error)
+            {
+                demand?.Dispose();
+                Debug.LogWarning("[KOE Potato Mode] On-demand atlas startup unavailable: " + error.GetBaseException().Message);
+            }
+
+            string compact = Path.Combine(cache, "stock-1125-inline-font-atlases.assets");
+            StockAtlasProjection.Prepare(original, compact);
+            if (!install(original, compact)) throw new InvalidOperationException("Unity font archive redirect unavailable");
             countAtlas = reads;
         }
         catch (Exception error)
@@ -145,8 +176,36 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
 
     private void SceneReady(GameScenes scene)
     {
+        if (countAtlas != null && scene == GameScenes.SPACECENTER)
+            Debug.Log("[KOE Potato Mode] Compact font archive opens at space center=" + countAtlas());
         if (scene == GameScenes.SPACECENTER || scene == GameScenes.TRACKSTATION || scene == GameScenes.MAINMENU)
             StartCoroutine(RetireEffects(scene));
+        if (scene == GameScenes.MAINMENU && releaseCachePages != null)
+        {
+            StartCoroutine(RetireShaderCachePages(releaseCachePages));
+            releaseCachePages = null;
+        }
+    }
+
+    private static IEnumerator RetireShaderCachePages(ReleaseCachePages release)
+    {
+        var retirement = Task.Run(() =>
+        {
+            ulong total = 0;
+            const uint chunkMiB = 128;
+            for (int pass = 0; pass < 3; ++pass)
+            {
+                ulong released = release(chunkMiB);
+                total += released;
+                if (released < chunkMiB * 1048576UL) break;
+            }
+            return total;
+        });
+        while (!retirement.IsCompleted) yield return null;
+        if (retirement.IsFaulted)
+            Debug.LogWarning("[KOE Potato Mode] Driver cache eviction unavailable: " + retirement.Exception.GetBaseException().Message);
+        else if (retirement.Result != 0)
+            Debug.Log("[KOE Potato Mode] Unlocked mapped shader cache bytes=" + retirement.Result);
     }
 
     private static IEnumerator RetireEffects(GameScenes scene)
@@ -174,6 +233,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     private void OnDestroy()
     {
         GameEvents.onLevelWasLoadedGUIReady.Remove(SceneReady);
+        fontDemand?.Dispose();
     }
 
     private IEnumerator RetireUnusedMaps()

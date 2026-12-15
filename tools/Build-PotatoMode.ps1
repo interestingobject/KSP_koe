@@ -48,13 +48,15 @@ try {
     dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.VerifiedFontMemory.dll" $core $ui "/r:$build/0_SoeSettings.dll" src/resource-lifetime/VerifiedFontAtlasMemory.cs src/resource-lifetime/PotatoStreamedFontAtlases.cs
     if ($LASTEXITCODE) { throw 'Font backing compilation failed' }
 
-    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.PotatoScene.dll" $core "/r:$managed/UnityEngine.AudioModule.dll" "/r:$managed/KSPAssets.dll" "/r:$managed/UnityEngine.AssetBundleModule.dll" "/r:$managed/UnityEngine.UnityWebRequestModule.dll" "/r:$managed/UnityEngine.UnityWebRequestAssetBundleModule.dll" "/r:$build/0_SoeSettings.dll" "/r:$harmony" src/potato/SceneMapProjection.cs src/potato/StockSceneMemory.cs src/potato/JoolSwirlProjection.cs src/potato/StockTerrainPool.cs src/potato/StockMapWindow.cs src/potato/StockEffectAudio.cs src/potato/StockGuideFileLoading.cs src/potato/StockAtlasProjection.cs
+    $sceneSources = Get-ChildItem 'src/potato' -Filter *.cs | Where-Object Name -ne 'StockLoaderSettings.cs' |
+        Select-Object -ExpandProperty FullName
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 "/out:$build/KOE.PotatoScene.dll" $core "/r:$managed/UnityEngine.AudioModule.dll" "/r:$managed/KSPAssets.dll" "/r:$managed/UnityEngine.AssetBundleModule.dll" "/r:$managed/UnityEngine.UnityWebRequestModule.dll" "/r:$managed/UnityEngine.UnityWebRequestAssetBundleModule.dll" "/r:$managed/UnityEngine.UI.dll" "/r:$build/0_SoeSettings.dll" "/r:$harmony" $sceneSources
     if ($LASTEXITCODE) { throw 'Stock scene compilation failed' }
     Copy-Item -LiteralPath 'src/potato/stock-1125-map-ranges.tsv' -Destination $build
 
     $vs = & 'C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -products '*' -property installationPath
     & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null
-    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp "/Fo$build/StockAssetRedirect.obj" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib"
+    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp src/potato/StockShaderCacheResidency.cpp "/Fo$build/" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib" Psapi.lib
     if ($LASTEXITCODE) { throw 'Stock file redirection compilation failed' }
 } finally {
     Pop-Location

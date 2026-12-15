@@ -12,6 +12,13 @@ namespace PqsNoiseFix
         bool applied;
         public void Awake()
         {
+#if KOE_POTATO_MODE
+            if (PotatoMemoryProfile.Enabled)
+            {
+                Destroy(this);
+                return;
+            }
+#endif
             if (!KerbalOverEngineering.Options.Settings.Enabled("Stock.PqsNoisePreparation"))
             {
                 Destroy(this);
