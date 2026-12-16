@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,6 +20,8 @@ namespace KoePartResidency
             new Dictionary<string, UrlDir.UrlFile>(StringComparer.Ordinal);
         readonly Dictionary<string, GameDatabase.TextureInfo> imported =
             new Dictionary<string, GameDatabase.TextureInfo>(StringComparer.Ordinal);
+        readonly Dictionary<string, GameDatabase.TextureInfo> identicalDds;
+        readonly HashSet<string> repeatedDdsNames;
         readonly Action<DatabaseLoader<GameDatabase.TextureInfo>, bool> setSuccessful;
         readonly Action<DatabaseLoader<GameDatabase.TextureInfo>, GameDatabase.TextureInfo> setObject;
         bool importing;
@@ -29,6 +32,17 @@ namespace KoePartResidency
                 throw new InvalidOperationException("Texture admission is already installed");
             admitted = new HashSet<string>(textureUrls, StringComparer.Ordinal);
             this.deferThumbnails = deferThumbnails;
+            if (Environment.GetEnvironmentVariable("KOE_POTATO_EXACT_DDS") == "1")
+            {
+                identicalDds = new Dictionary<string, GameDatabase.TextureInfo>(StringComparer.Ordinal);
+                repeatedDdsNames = new HashSet<string>(StringComparer.Ordinal);
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string url in admitted)
+                {
+                    string name = DdsAdmissionName(url);
+                    if (name != null && !names.Add(name)) repeatedDdsNames.Add(name);
+                }
+            }
             setSuccessful = StockLoaderHooks.Bind<GameDatabase.TextureInfo, bool>("set_successful");
             setObject = StockLoaderHooks.Bind<GameDatabase.TextureInfo, GameDatabase.TextureInfo>("set_obj");
             try
@@ -126,7 +140,7 @@ namespace KoePartResidency
             {
                 var info = url.StartsWith(ThumbnailPrefix, StringComparison.Ordinal) &&
                     string.Equals(file.fileExtension, "png", StringComparison.OrdinalIgnoreCase)
-                    ? LoadThumbnail(file) : LoadStockTexture(file);
+                    ? LoadThumbnail(file) : LoadExactStockTexture(file);
                 // The stock database sets this key after import, outside the loader coroutine.
                 info.name = url;
                 database.databaseTexture.Add(info);
@@ -137,6 +151,50 @@ namespace KoePartResidency
             {
                 importing = false;
             }
+        }
+
+        static string DdsAdmissionName(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return null;
+            var name = Path.GetFileName(url);
+            // These files use a path-specific detail policy in the DDS loader.
+            if (name.StartsWith("125Tanks_", StringComparison.Ordinal) ||
+                name.StartsWith("EAS-4 Strut Connector", StringComparison.Ordinal) ||
+                name == "SSME" || name == "SSME_NRM")
+                return null;
+            if (url.StartsWith("Squad/Parts/", StringComparison.Ordinal))
+                return "parts/" + name;
+            if (url.StartsWith("Squad/Spaces/", StringComparison.Ordinal) ||
+                url.StartsWith("Squad/Props/", StringComparison.Ordinal))
+                return "interiors/" + name;
+            return null;
+        }
+
+        GameDatabase.TextureInfo LoadExactStockTexture(UrlDir.UrlFile file)
+        {
+            // Scope aliases to the same stock import policy and logical texture name.
+            // TextureInfo still carries each source URL.
+            if (identicalDds == null || !string.Equals(file.fileExtension, "dds", StringComparison.OrdinalIgnoreCase))
+                return LoadStockTexture(file);
+            string admission = DdsAdmissionName(file.url);
+            if (admission == null || !repeatedDdsNames.Contains(admission))
+                return LoadStockTexture(file);
+
+            string key;
+            using (var source = File.OpenRead(file.fullPath))
+            using (var sha = SHA256.Create())
+                key = admission + ":" + Convert.ToBase64String(sha.ComputeHash(source));
+            if (identicalDds.TryGetValue(key, out var existing) && existing.texture != null)
+            {
+                Debug.Log("[KOE exact DDS] alias " + file.url + " -> " + existing.file.url);
+                return new GameDatabase.TextureInfo(file, existing.texture, existing.isNormalMap,
+                                                    existing.isReadable, existing.isCompressed);
+            }
+
+            var result = LoadStockTexture(file);
+            if (result.texture != null && !result.texture.isReadable && !result.isReadable && result.isCompressed)
+                identicalDds[key] = result;
+            return result;
         }
 
         static GameDatabase.TextureInfo LoadStockTexture(UrlDir.UrlFile file)
@@ -198,11 +256,15 @@ namespace KoePartResidency
         {
             if (importing)
                 return 0;
-            var candidates = new Dictionary<Texture, GameDatabase.TextureInfo>();
+            var candidates = new HashSet<Texture>();
+            var retiring = new List<GameDatabase.TextureInfo>();
             foreach (string url in urls)
                 if (imported.TryGetValue(url, out var entry) && entry.texture != null &&
                     (used == null || !used.Contains(entry.texture)))
-                    candidates[entry.texture] = entry;
+                {
+                    retiring.Add(entry);
+                    candidates.Add(entry.texture);
+                }
             if (candidates.Count == 0)
                 return 0;
             var properties = new List<int>();
@@ -222,16 +284,31 @@ namespace KoePartResidency
                     return 0;
             }
             int retired = 0;
-            foreach (var entry in candidates.Values)
+            var unused = new HashSet<Texture>();
+            foreach (var entry in retiring)
             {
+                if (!candidates.Contains(entry.texture))
+                    continue;
                 string url = entry.file.url;
                 if (!database.databaseTexture.Remove(entry))
                     continue;
                 imported.Remove(url);
                 pending.Add(url, entry.file);
-                UnityEngine.Object.Destroy(entry.texture);
+                unused.Add(entry.texture);
                 retired++;
             }
+            foreach (var entry in imported.Values)
+                unused.Remove(entry.texture);
+            if (identicalDds != null && unused.Count != 0)
+            {
+                var expired = new List<string>();
+                foreach (var item in identicalDds)
+                    if (unused.Contains(item.Value.texture)) expired.Add(item.Key);
+                foreach (string key in expired)
+                    identicalDds.Remove(key);
+            }
+            foreach (var texture in unused)
+                UnityEngine.Object.Destroy(texture);
             return retired;
         }
 
