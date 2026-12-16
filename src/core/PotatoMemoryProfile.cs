@@ -9,11 +9,14 @@ internal static class PotatoMemoryProfile
 
     private static readonly string Profile = Read();
     internal static bool Enabled => Profile == First || Profile == Second;
+    internal static bool KeepsSelectedPartDetail => Profile == First;
     internal static long RamBytes => (Profile == Second ? 1024L : 2048L) * 1024 * 1024;
     internal static int LoadingWorkers => Profile == Second ? 1 : 2;
-    internal static int TextureSide => Profile == Second ? 64 : 256;
-    internal static int BudgetSide(int width, int height) =>
-        Profile == Second ? Math.Max(width, height) : Math.Min(width, height);
+    internal static int MaxTextureSide => Profile == Second ? 64 : 512;
+    internal static double TextureScale(int width, int height)
+    {
+        return Math.Min(1.0, (double)MaxTextureSide / Math.Max(width, height));
+    }
 
     private static string Read()
     {

@@ -4,14 +4,17 @@ using System.Collections.Generic;
 using System.IO;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace KoePartResidency
 {
     internal sealed class StockTextureAdmission
     {
         static StockTextureAdmission current;
+        const string ThumbnailPrefix = "Squad/Parts/@thumbs/";
 
         readonly HashSet<string> admitted;
+        readonly bool deferThumbnails;
         readonly Dictionary<string, UrlDir.UrlFile> pending =
             new Dictionary<string, UrlDir.UrlFile>(StringComparer.Ordinal);
         readonly Dictionary<string, GameDatabase.TextureInfo> imported =
@@ -20,11 +23,12 @@ namespace KoePartResidency
         readonly Action<DatabaseLoader<GameDatabase.TextureInfo>, GameDatabase.TextureInfo> setObject;
         bool importing;
 
-        internal StockTextureAdmission(Harmony harmony, IEnumerable<string> textureUrls)
+        internal StockTextureAdmission(Harmony harmony, IEnumerable<string> textureUrls, bool deferThumbnails)
         {
             if (current != null)
                 throw new InvalidOperationException("Texture admission is already installed");
             admitted = new HashSet<string>(textureUrls, StringComparer.Ordinal);
+            this.deferThumbnails = deferThumbnails;
             setSuccessful = StockLoaderHooks.Bind<GameDatabase.TextureInfo, bool>("set_successful");
             setObject = StockLoaderHooks.Bind<GameDatabase.TextureInfo, GameDatabase.TextureInfo>("set_obj");
             try
@@ -37,6 +41,9 @@ namespace KoePartResidency
                       typeof(UrlDir.UrlFile), typeof(FileInfo));
                 Patch(harmony, typeof(DatabaseLoaderTexture_TRUECOLOR), "Load", nameof(BeforeImport),
                       typeof(UrlDir.UrlFile), typeof(FileInfo));
+                if (deferThumbnails)
+                    Patch(harmony, typeof(DatabaseLoaderTexture_PNG), "Load", nameof(BeforeImport),
+                          typeof(UrlDir.UrlFile), typeof(FileInfo));
                 var database = typeof(GameDatabase);
                 Patch(harmony, database, "GetTexture", nameof(BeforeGet), typeof(string), typeof(bool));
                 Patch(harmony, database, "GetTextureInfo", nameof(BeforeGet), typeof(string));
@@ -67,7 +74,10 @@ namespace KoePartResidency
         static bool BeforeImport(DatabaseLoader<GameDatabase.TextureInfo> __instance, UrlDir.UrlFile __0,
                                  ref IEnumerator __result)
         {
-            if (current == null || current.importing || __0 == null || !current.admitted.Contains(__0.url))
+            if (current == null || current.importing || __0 == null ||
+                !current.admitted.Contains(__0.url) &&
+                !(current.deferThumbnails && __0.url.StartsWith(ThumbnailPrefix, StringComparison.Ordinal) &&
+                  string.Equals(__0.fileExtension, "png", StringComparison.OrdinalIgnoreCase)))
                 return true;
 
             current.setSuccessful(__instance, false);
@@ -114,26 +124,53 @@ namespace KoePartResidency
             importing = true;
             try
             {
-                var loader = CreateLoader(file.fileExtension);
-                var operation = loader.Load(file, new FileInfo(file.fullPath));
-                try
-                {
-                    if (operation.MoveNext())
-                        throw new InvalidOperationException("Texture importer yielded unexpectedly: " + url);
-                    if (!loader.successful || loader.obj == null)
-                        throw new IOException("Stock texture import failed: " + url);
-                    database.databaseTexture.Add(loader.obj);
-                    pending.Remove(url);
-                    imported[url] = loader.obj;
-                }
-                finally
-                {
-                    (operation as IDisposable)?.Dispose();
-                }
+                var info = url.StartsWith(ThumbnailPrefix, StringComparison.Ordinal) &&
+                    string.Equals(file.fileExtension, "png", StringComparison.OrdinalIgnoreCase)
+                    ? LoadThumbnail(file) : LoadStockTexture(file);
+                // The stock database sets this key after import, outside the loader coroutine.
+                info.name = url;
+                database.databaseTexture.Add(info);
+                pending.Remove(url);
+                imported[url] = info;
             }
             finally
             {
                 importing = false;
+            }
+        }
+
+        static GameDatabase.TextureInfo LoadStockTexture(UrlDir.UrlFile file)
+        {
+            var loader = CreateLoader(file.fileExtension);
+            var operation = loader.Load(file, new FileInfo(file.fullPath));
+            try
+            {
+                if (operation.MoveNext())
+                    throw new InvalidOperationException("Texture importer yielded unexpectedly: " + file.url);
+                if (!loader.successful || loader.obj == null)
+                    throw new IOException("Stock texture import failed: " + file.url);
+                return loader.obj;
+            }
+            finally { (operation as IDisposable)?.Dispose(); }
+        }
+
+        static GameDatabase.TextureInfo LoadThumbnail(UrlDir.UrlFile file)
+        {
+            // Match the stock PNG loader for the verified icons: sRGB, one mip, low-quality BC compression.
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, false);
+            try
+            {
+                if (!ImageConversion.LoadImage(texture, File.ReadAllBytes(file.fullPath)))
+                    throw new IOException("Stock thumbnail import failed: " + file.url);
+                texture.name = file.url;
+                texture.Compress(false);
+                texture.Apply(true);
+                return new GameDatabase.TextureInfo(file, texture, false, true, true);
+            }
+            catch
+            {
+                UnityEngine.Object.Destroy(texture);
+                throw;
             }
         }
 
@@ -142,13 +179,29 @@ namespace KoePartResidency
             return RearmUnbound(database, new[] { url }) == 1;
         }
 
-        internal int RearmUnbound(GameDatabase database, IEnumerable<string> urls)
+        internal int RearmUnusedThumbnails(GameDatabase database)
+        {
+            var thumbnails = new List<string>();
+            foreach (string url in imported.Keys)
+                if (url.StartsWith(ThumbnailPrefix, StringComparison.Ordinal)) thumbnails.Add(url);
+            if (thumbnails.Count == 0) return 0;
+
+            var used = new HashSet<Texture>();
+            foreach (var sprite in Resources.FindObjectsOfTypeAll<Sprite>())
+                if (sprite != null && sprite.texture != null) used.Add(sprite.texture);
+            foreach (var rawImage in Resources.FindObjectsOfTypeAll<RawImage>())
+                if (rawImage != null && rawImage.texture != null) used.Add(rawImage.texture);
+            return RearmUnbound(database, thumbnails, used);
+        }
+
+        internal int RearmUnbound(GameDatabase database, IEnumerable<string> urls, HashSet<Texture> used = null)
         {
             if (importing)
                 return 0;
             var candidates = new Dictionary<Texture, GameDatabase.TextureInfo>();
             foreach (string url in urls)
-                if (imported.TryGetValue(url, out var entry) && entry.texture != null)
+                if (imported.TryGetValue(url, out var entry) && entry.texture != null &&
+                    (used == null || !used.Contains(entry.texture)))
                     candidates[entry.texture] = entry;
             if (candidates.Count == 0)
                 return 0;

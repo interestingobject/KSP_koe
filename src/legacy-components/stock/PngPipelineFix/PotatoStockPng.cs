@@ -31,12 +31,15 @@ namespace PngPipelineFix
             {
                 string source = Path.GetFullPath(original.Substring(protocol.Length));
                 if (!PotatoStockArt.Contains(source) || !TrySize(source, out int width, out int height)) return null;
-                int dimension = PotatoMemoryProfile.BudgetSide(width, height);
-                int limit = PotatoMemoryProfile.TextureSide;
-                if (dimension <= limit) return null;
+                bool tankSkin = PotatoMemoryProfile.KeepsSelectedPartDetail &&
+                    Path.GetDirectoryName(source).EndsWith(
+                        Path.Combine("Parts", "FuelTank", "Size3Tanks"), StringComparison.OrdinalIgnoreCase);
+                double scale = tankSkin ? Math.Min(1.0, 512.0 / Math.Max(width, height)) :
+                    PotatoMemoryProfile.TextureScale(width, height);
+                if (scale >= 1.0) return null;
 
-                int projectedWidth = Math.Max(1, (int)Math.Round(width * (double)limit / dimension));
-                int projectedHeight = Math.Max(1, (int)Math.Round(height * (double)limit / dimension));
+                int projectedWidth = Math.Max(1, (int)Math.Round(width * scale));
+                int projectedHeight = Math.Max(1, (int)Math.Round(height * scale));
                 string projection = Prepare(source, projectedWidth, projectedHeight);
                 ++trimmed;
                 sourcePixels += (long)width * height;

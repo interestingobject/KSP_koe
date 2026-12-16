@@ -615,7 +615,7 @@ namespace Soe.Menu
             {
                 case Section.Potato:
                     sectionName = "Potato Mode";
-                    description = "Experimental memory profiles for stock KSP 1.12.5. Select a target, save and restart.";
+                    description = "Applies graphics overrides and memory fixes for stock KSP 1.12.5. Save and restart.";
                     break;
                 case Section.Experimental:
                     sectionName = "Experimental";
@@ -728,9 +728,9 @@ namespace Soe.Menu
             const float row = 46;
             float width = region.Begin(ref optionScroll, 4 * row);
             DrawPotatoProfile(0, width, row, PotatoProfile.Off, "Off", true);
-            DrawPotatoProfile(1, width, row, PotatoProfile.V512R2048, "512 MiB / 2048 MiB", true);
-            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "256 MiB / 1024 MiB (experimental)", true);
-            DrawPotatoProfile(3, width, row, PotatoProfile.V128R512, "128 MiB / 512 MiB", false);
+            DrawPotatoProfile(1, width, row, PotatoProfile.V512R2048, "RARE POTATO  512 MiB / 2048 MiB", true);
+            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "EPIC POTATO  256 MiB / 1024 MiB", false);
+            DrawPotatoProfile(3, width, row, PotatoProfile.V128R512, "LEGENDARY POTATO  128 MiB / 512 MiB", false);
             region.End(ref optionScroll, 4 * row);
         }
 

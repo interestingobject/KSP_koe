@@ -23,6 +23,8 @@ Route scene{L"sharedassets9.assets"};
 Route swirl{L"koe_potato_jool_rgb8.resS"};
 Route atlas{L"sharedassets0.assets"};
 LONG atlasActive = 0;
+Route visual[24]{};
+LONG visualCount = 0;
 
 Route* Lookup(LPCWSTR path) {
     if (!path || !InterlockedCompareExchange(&active, 0, 0)) return nullptr;
@@ -33,6 +35,15 @@ Route* Lookup(LPCWSTR path) {
     if (_wcsicmp(leaf, scene.leaf) == 0) route = &scene;
     else if (_wcsicmp(leaf, swirl.leaf) == 0) route = &swirl;
     else if (InterlockedCompareExchange(&atlasActive, 0, 0) && _wcsicmp(leaf, atlas.leaf) == 0) route = &atlas;
+    else {
+        const LONG count = InterlockedCompareExchange(&visualCount, 0, 0);
+        for (LONG i = 0; i < count; ++i) {
+            if (_wcsicmp(leaf, visual[i].leaf) == 0) {
+                route = &visual[i];
+                break;
+            }
+        }
+    }
     if (!route) return nullptr;
     wchar_t qualified[PathCapacity];
     DWORD size = GetFullPathNameW(path, PathCapacity, qualified, nullptr);
@@ -160,4 +171,16 @@ extern "C" __declspec(dllexport) BOOL WINAPI KoeEnableAtlasOverlay(LPCWSTR origi
 
 extern "C" __declspec(dllexport) LONG WINAPI KoeAtlasOverlayRedirectCount() {
     return InterlockedCompareExchange(&atlas.redirects, 0, 0);
+}
+
+extern "C" __declspec(dllexport) BOOL WINAPI KoeEnableVisualArchive(LPCWSTR original, LPCWSTR overlay) {
+    LONG slot = InterlockedCompareExchange(&visualCount, 0, 0);
+    if (!InterlockedCompareExchange(&active, 0, 0) ||
+        slot >= static_cast<LONG>(sizeof(visual) / sizeof(visual[0])) ||
+        !Configure(visual[slot], original, overlay)) return FALSE;
+    const wchar_t* leaf = std::wcsrchr(visual[slot].source, L'\\');
+    if (!leaf) return FALSE;
+    visual[slot].leaf = leaf + 1;
+    InterlockedExchange(&visualCount, slot + 1);
+    return TRUE;
 }

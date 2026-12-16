@@ -30,7 +30,7 @@ internal static class PotatoStreamedFontAtlases
         new Record("HappyZcool02", 2048, 810063308, "B7452422595DB6664393725E38C3D85E1ECC1F291943B1E5EFAB9D2BF5F543E4")
     };
 
-    internal static void Compact()
+    internal static IEnumerator<object> Compact()
     {
         var fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
         var materials = Resources.FindObjectsOfTypeAll<Material>();
@@ -85,6 +85,7 @@ internal static class PotatoStreamedFontAtlases
                 saved += (4096L * record.Height) * 3 / 4;
                 Debug.Log("[KOE Potato Mode] Reduced " + record.Name + ", owners=" + matching.Length +
                           ", material slots=" + slots.Count);
+                yield return PotatoFontBacking.AtlasUploadBoundary();
             }
         }
         Debug.Log("[KOE Potato Mode] Pixel bytes reduced=" + saved);

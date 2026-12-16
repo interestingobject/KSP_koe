@@ -51,7 +51,8 @@ public sealed class StockPotatoGraphics : MonoBehaviour
                 new Limit(nameof(GameSettings.ANTI_ALIASING), value => 0),
                 new Limit(nameof(GameSettings.LIGHT_QUALITY), value => Math.Min((int)value, 1)),
                 new Limit(nameof(GameSettings.SHADOWS_QUALITY), value => 0),
-                new Limit(nameof(GameSettings.TEXTURE_QUALITY), value => Math.Max((int)value, 3)),
+                new Limit(nameof(GameSettings.TEXTURE_QUALITY), value =>
+                    bootProfile == PotatoProfile.V512R2048 ? 2 : Math.Max((int)value, 3)),
                 new Limit(nameof(GameSettings.CELESTIAL_BODIES_CAST_SHADOWS), value => false),
                 new Limit(nameof(GameSettings.PLANET_SCATTER), value => false),
                 new Limit(nameof(GameSettings.SURFACE_FX), value => false),
@@ -124,8 +125,8 @@ public sealed class StockPotatoGraphics : MonoBehaviour
 
     public static void ApplyMipLimit()
     {
-        int minimum = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024 ? 5 : 4;
-        QualitySettings.masterTextureLimit = Math.Max(minimum, QualitySettings.masterTextureLimit);
+        QualitySettings.masterTextureLimit = StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048
+            ? 2 : Math.Max(5, QualitySettings.masterTextureLimit);
     }
 
     private void BeforeScene(GameScenes _) => ApplyMipLimit();

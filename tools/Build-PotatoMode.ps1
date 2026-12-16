@@ -57,15 +57,18 @@ try {
     if ($LASTEXITCODE) { throw 'Stock scene compilation failed' }
     Copy-Item -LiteralPath 'src/potato/stock-1125-map-ranges.tsv' -Destination $build
     Copy-Item -LiteralPath 'src/potato/stock-1125-lower-mips.json' -Destination $build
+    Copy-Item -LiteralPath 'src/potato/stock-1125-mixed-mips.tsv' -Destination $build
+    Copy-Item -LiteralPath 'src/potato/stock-1125-half-fonts.tsv' -Destination $build
+    Copy-Item -LiteralPath 'src/potato/stock-1125-visible-planet-mips.tsv' -Destination $build
 
     $catalogSources = Get-ChildItem 'src/potato-parts' -Filter *.cs | Select-Object -ExpandProperty FullName
-    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /nowarn:0649 "/out:$build/KOE.PotatoParts.dll" $core $ui "/r:$build/0_SoeSettings.dll" "/r:$harmony" $catalogSources
+    dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /nowarn:0649 "/out:$build/KOE.PotatoParts.dll" $core $ui "/r:$managed/UnityEngine.UI.dll" "/r:$build/0_SoeSettings.dll" "/r:$harmony" $catalogSources
     if ($LASTEXITCODE) { throw 'Stock part catalog compilation failed' }
     Copy-Item -LiteralPath 'src/potato-parts/stock-1125-parts.json' -Destination $build
 
     $vs = & 'C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -products '*' -property installationPath
     & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null
-    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp src/potato/StockShaderCacheResidency.cpp src/potato/StockPngScale.cpp "/Fo$build/" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib" Psapi.lib Ole32.lib WindowsCodecs.lib
+    & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp src/potato/StockShaderCacheResidency.cpp src/potato/StockPngScale.cpp src/potato/StockDetailedTexture.cpp "/Fo$build/" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib" Psapi.lib Ole32.lib WindowsCodecs.lib
     if ($LASTEXITCODE) { throw 'Stock file redirection compilation failed' }
 } finally {
     Pop-Location

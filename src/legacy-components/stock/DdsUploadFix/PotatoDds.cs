@@ -5,13 +5,23 @@ namespace DdsUploadFix
     internal static class PotatoDds
     {
         private const int HeaderSize = 128;
-        private static int MaxSide => PotatoMemoryProfile.TextureSide;
         internal static bool Enabled { get { return PotatoMemoryProfile.Enabled; } }
         internal static int TrimmedTextures;
         internal static long OmittedBytes;
 
         internal static int SelectMipTail(byte[] header, long length)
         {
+            return SelectMipTail(header, length, false);
+        }
+
+        internal static int SelectDetailedMipTail(byte[] header, long length)
+        {
+            return SelectMipTail(header, length, true);
+        }
+
+        private static int SelectMipTail(byte[] header, long length, bool detailed)
+        {
+            int rejected = detailed ? -1 : 0;
             if (length < HeaderSize || header.Length != HeaderSize
                 || BitConverter.ToUInt32(header, 0) != 0x20534444 // DDS magic
                 || BitConverter.ToUInt32(header, 4) != 124
@@ -19,28 +29,28 @@ namespace DdsUploadFix
                 || (BitConverter.ToUInt32(header, 80) & 4) == 0
                 || BitConverter.ToUInt32(header, 112) != 0
                 || BitConverter.ToUInt32(header, 24) > 1)
-                return 0;
+                return rejected;
 
             uint codec = BitConverter.ToUInt32(header, 84);
             int blockBytes;
             if (codec == 0x31545844) blockBytes = 8; // DXT1
             else if (codec == 0x35545844) blockBytes = 16; // DXT5
-            else return 0;
+            else return rejected;
 
             int height = BitConverter.ToInt32(header, 12);
             int width = BitConverter.ToInt32(header, 16);
             int count = BitConverter.ToInt32(header, 28);
             if (width <= 0 || height <= 0 || width > 16384 || height > 16384 || count <= 1 || count > 15)
-                return 0;
+                return rejected;
 
             int skip = 0, skippedBytes = 0, payloadBytes = 0;
             int baseWidth = width, baseHeight = height;
             for (int level = 0; level < count; ++level)
             {
-                if ((width == 1 && height == 1) != (level == count - 1)) return 0;
+                if ((width == 1 && height == 1) != (level == count - 1)) return rejected;
                 int bytes = LevelSize(width, height, blockBytes);
                 payloadBytes += bytes;
-                if (PotatoMemoryProfile.BudgetSide(width, height) > MaxSide)
+                if (detailed ? Math.Max(width, height) > 512 : PotatoMemoryProfile.TextureScale(width, height) < 1.0)
                 {
                     skip++;
                     skippedBytes += bytes;
@@ -50,9 +60,9 @@ namespace DdsUploadFix
                 width = Math.Max(1, width / 2);
                 height = Math.Max(1, height / 2);
             }
-            if (skip == 0 || count - skip < 2 || (baseWidth & 3) != 0 || (baseHeight & 3) != 0 ||
+            if ((!detailed && skip == 0) || count - skip < 2 || (baseWidth & 3) != 0 || (baseHeight & 3) != 0 ||
                 length != HeaderSize + (long)payloadBytes)
-                return 0;
+                return rejected;
 
             WriteInt(header, 12, baseHeight);
             WriteInt(header, 16, baseWidth);

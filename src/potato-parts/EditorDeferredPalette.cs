@@ -25,6 +25,8 @@ namespace KoePartResidency
         readonly List<Row> rows = new List<Row>();
         readonly List<Row> filtered = new List<Row>();
         readonly Dictionary<string, Texture2D> visibleIcons = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+
+        internal void ClearThumbnailCache() => visibleIcons.Clear();
         Rect window;
         Vector2 scroll;
         string query = "";

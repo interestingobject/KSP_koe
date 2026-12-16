@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Soe.Menu;
 
 namespace Koe.Potato
 {
@@ -40,6 +41,8 @@ namespace Koe.Potato
     {
         private const string SourceSha256 = "09E9525AB0FA6AA359FCE06BE20735BFBDB4E4339CC597DA019ED2B7D5D81C3C";
         private const string ProjectionSha256 = "81FB85CCB54F107AFA49210F8CFB5310FD876DFD63FC7DA1B571B5F2CD6C46F6";
+        private const string MixedProjectionSha256 = "A551EC79F39A68D562681732C26982F59958C46E16675F11D773301AB29B9225";
+        private static bool MixedPolicy => StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048;
         private const int SourceBytes = 552175132;
         private const int CountOffset = 3649, TableStart = 3656, TableCount = 21148, EntryBytes = 20;
         internal const int HeaderBytes = 427856;
@@ -86,7 +89,8 @@ namespace Koe.Potato
             return ranges;
         }
 
-        internal static string Prepare(string sourcePath, string destination, List<SceneMapRange> ranges)
+        internal static string Prepare(string sourcePath, string destination, List<SceneMapRange> ranges,
+                                       IReadOnlyList<StockMixedTextureCatalog.Patch> visualEdits)
         {
             using (var source = File.OpenRead(sourcePath))
             {
@@ -96,7 +100,7 @@ namespace Koe.Potato
                 var header = new byte[HeaderBytes];
                 ReadFully(source, header, header.Length);
                 VerifyHeader(header);
-                var edits = BuildEdits(ranges);
+                var edits = BuildEdits(ranges, visualEdits);
                 int projectedBytes = RewriteIndex(header, edits);
 
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
@@ -134,45 +138,53 @@ namespace Koe.Potato
             }
         }
 
-        private static List<Edit> BuildEdits(IEnumerable<SceneMapRange> ranges)
+        private static List<Edit> BuildEdits(IEnumerable<SceneMapRange> ranges,
+                                            IReadOnlyList<StockMixedTextureCatalog.Patch> visualEdits)
         {
             var edits = new List<Edit>();
             var emptyArray = new byte[sizeof(int)];
             foreach (var range in ranges)
                 edits.Add(new Edit(range.Offset - sizeof(int), range.Length + sizeof(int), emptyArray));
 
-            RetainTerrainMipTail(edits, 88859656, 1024, 4, 11); // diffuseTextureArray
-            RetainTerrainMipTail(edits, 122414184, 512, 3, 10); // normalTextureArray
+            int terrainMip = MixedPolicy ? 2 : 1;
+            RetainTerrainMipTail(edits, 88859656, 1024, 4, 11, terrainMip); // diffuseTextureArray
+            RetainTerrainMipTail(edits, 122414184, 512, 3, 10, terrainMip); // normalTextureArray
             byte[] preloadOff = { 0 };
             foreach (int offset in StockEffectAudio.PreloadFlag.Values)
                 edits.Add(new Edit(offset, 1, preloadOff));
             const int swirl = 939616;
             edits.Add(Ints(swirl + 24, JoolSwirlProjection.Width, JoolSwirlProjection.Height, JoolSwirlProjection.Size));
+            if (JoolSwirlProjection.HalfResolution) edits.Add(Ints(swirl + 36, JoolSwirlProjection.Format));
             edits.Add(Ints(swirl + 96, 0, JoolSwirlProjection.Size));
             byte[] resource = Encoding.ASCII.GetBytes(JoolSwirlProjection.Name);
             if (resource.Length != 25) throw new InvalidDataException("Unexpected Jool resource name length");
             edits.Add(new Edit(swirl + 108, resource.Length, resource));
+            if (visualEdits != null)
+                foreach (var patch in visualEdits)
+                    edits.Add(new Edit(patch.Offset, patch.Before.Length, patch.After));
             edits.Sort((a, b) => a.Offset.CompareTo(b.Offset));
             return edits;
         }
 
-        private static void RetainTerrainMipTail(List<Edit> edits, int objectOffset, int side, int bytesPerPixel, int mips)
+        private static void RetainTerrainMipTail(List<Edit> edits, int objectOffset, int side, int bytesPerPixel,
+                                                 int mips, int firstMip)
         {
             const int layers = 6;
             const int pixelData = 92;
-            int chain = 0;
+            int chain = 0, omitted = 0;
             for (int mip = 0; mip < mips; ++mip)
             {
                 int edge = side >> mip;
-                chain += edge * edge * bytesPerPixel;
+                int bytes = edge * edge * bytesPerPixel;
+                chain += bytes;
+                if (mip < firstMip) omitted += bytes;
             }
-            int largestMip = side * side * bytesPerPixel;
-            int keptBytes = (chain - largestMip) * layers;
-            edits.Add(Ints(objectOffset + 40, side / 2, side / 2));
-            edits.Add(Ints(objectOffset + 52, mips - 1, keptBytes));
+            int keptBytes = (chain - omitted) * layers;
+            edits.Add(Ints(objectOffset + 40, side >> firstMip, side >> firstMip));
+            edits.Add(Ints(objectOffset + 52, mips - firstMip, keptBytes));
             edits.Add(Ints(objectOffset + 88, keptBytes));
             for (int i = 0; i < layers; ++i)
-                edits.Add(new Edit(objectOffset + pixelData + i * chain, largestMip, Array.Empty<byte>()));
+                edits.Add(new Edit(objectOffset + pixelData + i * chain, omitted, Array.Empty<byte>()));
         }
 
         private static Edit Ints(int offset, params int[] values)
@@ -187,7 +199,7 @@ namespace Koe.Potato
         {
             if (!File.Exists(path)) return false;
             using (var stream = File.OpenRead(path))
-                return stream.Length == expectedSize && Digest(stream) == ProjectionSha256;
+                return stream.Length == expectedSize && Digest(stream) == (MixedPolicy ? MixedProjectionSha256 : ProjectionSha256);
         }
 
         private static void VerifyHeader(byte[] header)

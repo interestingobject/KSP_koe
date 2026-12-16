@@ -14,6 +14,8 @@ namespace KoePartResidency
         CategoryPrefetch warmup;
         string[] warmFiles;
         PartResidencySession session;
+        EditorDeferredPalette palette;
+        bool enteredEditor;
         readonly Dictionary<string, List<string>> assetsByCategory = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
         void Start()
@@ -31,12 +33,14 @@ namespace KoePartResidency
             {
                 var profile = PartResidencyProfile.Load(Path.Combine(runtime, "PluginData/Potato/stock-1125-parts.json"), gameData);
                 session = new PartResidencySession(harmony, profile, this);
-                var palette = gameObject.AddComponent<EditorDeferredPalette>();
+                palette = gameObject.AddComponent<EditorDeferredPalette>();
                 palette.Compiler = session.Parts;
                 palette.SetGroups(profile.part_groups);
                 palette.WarmCategory = WarmCategory;
                 DontDestroyOnLoad(gameObject);
                 GameEvents.onLevelWasLoadedGUIReady.Add(WarmAtMenu);
+                if (StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048)
+                    GameEvents.onLevelWasLoadedGUIReady.Add(RetireEditorThumbnails);
                 if (profile.prefetch.Length != 0 || profile.category_assets.Length != 0)
                 {
                     warmup = new CategoryPrefetch(gameData);
@@ -85,7 +89,22 @@ namespace KoePartResidency
         void OnDestroy()
         {
             GameEvents.onLevelWasLoadedGUIReady.Remove(WarmAtMenu);
+            GameEvents.onLevelWasLoadedGUIReady.Remove(RetireEditorThumbnails);
             warmup?.Dispose();
+        }
+
+        void RetireEditorThumbnails(GameScenes scene)
+        {
+            if (scene == GameScenes.EDITOR)
+            {
+                enteredEditor = true;
+                return;
+            }
+            if (!enteredEditor || GameDatabase.Instance == null) return;
+            enteredEditor = false;
+            palette.ClearThumbnailCache();
+            int retired = session.Textures?.RearmUnusedThumbnails(GameDatabase.Instance) ?? 0;
+            if (retired != 0) Debug.Log("[KOE Part Residency] Retired editor thumbnails=" + retired);
         }
     }
 
@@ -103,7 +122,8 @@ namespace KoePartResidency
             {
                 var urls = new List<string>(profile.dds_urls);
                 urls.AddRange(profile.texture_urls);
-                Textures = new StockTextureAdmission(harmony, urls);
+                Textures = new StockTextureAdmission(harmony, urls,
+                    StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048);
             }
             Parts = new StockPartCompiler(harmony, profile.part_ids, profile.part_signatures);
             new EditorCraftDemand(harmony, Parts, host);

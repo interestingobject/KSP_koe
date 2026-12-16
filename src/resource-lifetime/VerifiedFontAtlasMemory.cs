@@ -161,74 +161,124 @@ public sealed class PotatoFontBacking : MonoBehaviour
 
     private void Awake()
     {
+        if (!StartupOptions.PotatoModeEnabled || !StartupOptions.Enabled("loading") ||
+            Application.platform != RuntimePlatform.WindowsPlayer)
+        {
+            Destroy(this);
+            return;
+        }
+        StartCoroutine(PrepareAtlases());
+    }
+
+    internal static void ReleaseStockAtlases(bool halfOnly = false)
+    {
+        using (var work = StockAtlases(halfOnly, stagger: false))
+            while (work.MoveNext()) { }
+    }
+
+    private IEnumerator PrepareAtlases()
+    {
         try
         {
-            if (StartupOptions.PotatoModeEnabled && StartupOptions.Enabled("loading") &&
-                Application.platform == RuntimePlatform.WindowsPlayer)
-            {
-                ReleaseStockAtlases();
-                PotatoStreamedFontAtlases.Compact();
-            }
-        }
-        catch (Exception error)
-        {
-            Debug.LogWarning("[KOE Potato Mode] Early atlas release unavailable: " + error.Message);
+            yield return null;
+            using (var work = StockAtlases(halfOnly: false, stagger: true))
+                while (Advance(work)) yield return work.Current;
+
+            using (var work = PotatoStreamedFontAtlases.Compact())
+                while (Advance(work)) yield return work.Current;
         }
         finally { Destroy(this); }
     }
 
-    private static void ReleaseStockAtlases()
+    private static bool Advance(IEnumerator work)
+    {
+        try { return work.MoveNext(); }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[KOE Potato Mode] Early atlas release unavailable: " + error.Message);
+            return false;
+        }
+    }
+
+    internal static IEnumerator AtlasUploadBoundary()
+    {
+        // Unity retires the previous allocation after its queued texture upload runs.
+        yield return new WaitForEndOfFrame();
+        yield return null;
+    }
+
+    private static IEnumerator<object> StockAtlases(bool halfOnly, bool stagger)
     {
         string runtime = Path.GetDirectoryName(Path.GetDirectoryName(typeof(PotatoFontBacking).Assembly.Location));
         string catalog = Path.Combine(runtime, "PluginData", "font-atlases.tsv");
         var known = VerifiedFontAtlasMemory.ReadCatalog(catalog);
+        bool mixed = StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048;
+        string halfCatalog = Path.Combine(runtime, "PluginData", "Potato", "stock-1125-half-fonts.tsv");
+        var half = mixed && File.Exists(halfCatalog) ? VerifiedFontAtlasMemory.ReadCatalog(halfCatalog) : known;
 
         long released = 0;
         long reduced = 0;
         byte[] scratch = null;
         foreach (var atlas in Resources.FindObjectsOfTypeAll<Texture2D>())
         {
-            long saved = ReduceVerifiedFallback(atlas, known, ref scratch);
+            long saved = ReduceVerifiedFallback(atlas, half, mixed, ref scratch);
             reduced += saved;
-            if (saved == 0)
+            if (saved != 0 && stagger)
+                yield return AtlasUploadBoundary();
+            else if (saved == 0 && !halfOnly)
                 released += VerifiedFontAtlasMemory.ReleaseKnownAtlas(atlas, known, false, false);
         }
         Debug.Log("[KOE Potato Mode] Early font CPU bytes released=" + released);
-        Debug.Log("[KOE Potato Mode] Verified fallback atlas pixel bytes reduced=" + reduced);
+        Debug.Log("[KOE Potato Mode] Verified atlas pixel bytes reduced=" + reduced);
     }
 
-    private static unsafe long ReduceVerifiedFallback(Texture2D atlas, Dictionary<string, string[]> known,
+    private static unsafe long ReduceVerifiedFallback(Texture2D atlas, Dictionary<string, string[]> known, bool mixed,
                                                       ref byte[] scratch)
     {
         if (atlas == null || !atlas.isReadable || atlas.format != TextureFormat.Alpha8 ||
-            atlas.mipmapCount != 1 || atlas.width != atlas.height || atlas.width != 4096 && atlas.width != 2048 ||
-            !Fallbacks.Contains(atlas.name) || !known.TryGetValue(atlas.name, out var reference) ||
+            atlas.mipmapCount != 1 || atlas.width < 2 || atlas.height < 2 ||
+            (!mixed && (!Fallbacks.Contains(atlas.name) || atlas.width != atlas.height ||
+                        atlas.width != 4096 && atlas.width != 2048)) ||
+            !known.TryGetValue(atlas.name, out var reference) ||
             reference[1] != atlas.width.ToString() || reference[2] != atlas.height.ToString())
             return 0;
 
-        int width = atlas.width;
-        int half = width / 2;
+        int width = atlas.width, height = atlas.height;
+        int halfWidth = width / 2, halfHeight = height / 2;
         var source = atlas.GetRawTextureData<byte>();
-        if (source.Length != width * width) return 0;
+        if (source.Length != width * height) return 0;
         var signature = VerifiedFontAtlasMemory.Hash(NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(source), source.Length);
         if (signature == null || !string.Equals(reference[3], BitConverter.ToString(signature).Replace("-", ""),
             StringComparison.OrdinalIgnoreCase))
             return 0;
 
-        if (scratch == null || scratch.Length < half * half) scratch = new byte[half * half];
-        for (int y = 0; y < half; ++y)
-        for (int x = 0; x < half; ++x)
+        int pixels = halfWidth * halfHeight;
+        if (scratch == null || scratch.Length < pixels) scratch = new byte[pixels];
+        for (int y = 0; y < halfHeight; ++y)
+        for (int x = 0; x < halfWidth; ++x)
         {
             int offset = (y * width + x) * 2;
-            scratch[y * half + x] = (byte)((source[offset] + source[offset + 1] +
+            scratch[y * halfWidth + x] = (byte)((source[offset] + source[offset + 1] +
                 source[offset + width] + source[offset + width + 1] + 2) / 4);
         }
 
-        if (!atlas.Resize(half, half, TextureFormat.Alpha8, false)) return 0;
+        if (!atlas.Resize(halfWidth, halfHeight, TextureFormat.Alpha8, false)) return 0;
         var target = atlas.GetRawTextureData<byte>();
-        for (int i = 0; i < half * half; ++i) target[i] = scratch[i];
+        for (int i = 0; i < pixels; ++i) target[i] = scratch[i];
         atlas.Apply(false, true);
-        return width * width - half * half;
+        return width * height - pixels;
+    }
+}
+
+[KSPAddon(KSPAddon.Startup.MainMenu, true)]
+public sealed class PotatoHalfMenuFonts : MonoBehaviour
+{
+    private void Start()
+    {
+        if (StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048 &&
+            Application.platform == RuntimePlatform.WindowsPlayer)
+            PotatoFontBacking.ReleaseStockAtlases(true);
+        Destroy(this);
     }
 }
 #endif

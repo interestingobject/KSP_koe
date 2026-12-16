@@ -9,7 +9,10 @@ namespace Koe.Distribution
     {
         const string Index = "files.tsv";
         const string Options = "PluginData/options.cfg";
+        const string StockTextureCatalog = "PluginData/stock-render-texture-catalog.tsv";
+        const string PotatoTextureCatalog = "PluginData/Potato/stock-render-texture-catalog.tsv";
         public readonly List<string> Plugins = new List<string>();
+        public bool PotatoBudget { get; private set; }
 
         sealed class Entry
         {
@@ -34,29 +37,31 @@ namespace Koe.Distribution
             bool stock = lane == "1.12.5";
             if (repairIndex && !File.Exists(Inside(target, Options)))
                 CarryOptions(mod, laneRoot, target, active);
-            bool lowerPotatoBudget = stock && UsesLowerPotatoBudget(Inside(target, Options));
-            var files = new RuntimeFiles();
+            bool potatoBudget = stock && UsesPotatoBudget(Inside(target, Options));
+            var files = new RuntimeFiles { PotatoBudget = potatoBudget };
             foreach (var entry in entries)
             {
                 bool plugin = entry.Relative.StartsWith("Plugins/", StringComparison.Ordinal) &&
                     entry.Relative.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
                 bool verify = !string.Equals(entry.Relative, Options, StringComparison.OrdinalIgnoreCase) &&
-                    (repairIndex || plugin || (stock && IsStockAsset(entry.Relative)));
+                    (repairIndex || plugin || (stock && IsStockAsset(entry.Relative)) ||
+                     (potatoBudget && entry.Relative == PotatoTextureCatalog));
                 string path = Inside(target, entry.Relative);
                 if (verify ? !Matches(path, entry.Digest) : !File.Exists(path))
                     CopyVerified(Inside(source, entry.Relative + ".koefile"), path, entry.Digest);
-                if (plugin && !(lowerPotatoBudget &&
+                // Potato profiles disable shadow rendering. Avoid starting the shadow batcher's extra D3D11 device.
+                if (plugin && !(potatoBudget &&
                     entry.Relative == "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll"))
                     files.Plugins.Add(path);
             }
             if (repairIndex) CopyVerified(index, cachedIndex, digest);
-            ShareStockAssets(mod, target, stock ? entries : null);
+            ShareStockAssets(mod, target, stock ? entries : null, potatoBudget);
             if (!File.Exists(active) || File.ReadAllText(active) != digest)
                 WriteAtomically(active, temporary => File.WriteAllText(temporary, digest));
             return files;
         }
 
-        static bool UsesLowerPotatoBudget(string options)
+        static bool UsesPotatoBudget(string options)
         {
             if (!File.Exists(options)) return false;
             string value = "";
@@ -66,10 +71,10 @@ namespace Koe.Distribution
                 if (delimiter > 0 && line.Substring(0, delimiter).Trim() == "potato-mode")
                     value = line.Substring(delimiter + 1).Trim();
             }
-            return value == "V256R1024";
+            return value == "V512R2048" || value == "V256R1024";
         }
 
-        static void ShareStockAssets(string mod, string target, List<Entry> entries)
+        static void ShareStockAssets(string mod, string target, List<Entry> entries, bool potatoBudget)
         {
             string marker = Path.Combine(mod, "PluginData", "stock-runtime-assets.tsv");
             List<Entry> previousEntries;
@@ -89,12 +94,20 @@ namespace Koe.Distribution
 
             var tracked = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
             foreach (var previous in previousEntries) tracked.Add(previous.Relative, previous);
+            Entry potatoCatalog = potatoBudget ? entries.Find(entry => entry.Relative == PotatoTextureCatalog) : null;
             bool changed = false;
             try
             {
-                foreach (var entry in entries)
+                foreach (var packaged in entries)
                 {
+                    var entry = packaged;
                     if (!IsStockAsset(entry.Relative)) continue;
+                    string source = entry.Relative;
+                    if (entry.Relative == StockTextureCatalog && potatoCatalog != null)
+                    {
+                        source = potatoCatalog.Relative;
+                        entry = new Entry { Relative = entry.Relative, Digest = potatoCatalog.Digest };
+                    }
                     string path = Inside(mod, entry.Relative);
                     Entry previous;
                     bool owned = tracked.TryGetValue(entry.Relative, out previous) && previous.Digest == entry.Digest;
@@ -103,7 +116,7 @@ namespace Koe.Distribution
                     if (!Matches(path, entry.Digest))
                     {
                         if (preserve) continue;
-                        CopyVerified(Inside(target, entry.Relative), path, entry.Digest);
+                        CopyVerified(Inside(target, source), path, entry.Digest);
                     }
                     if (owned) continue;
                     tracked[entry.Relative] = entry;
@@ -134,7 +147,7 @@ namespace Koe.Distribution
             switch (path)
             {
                 case "PluginData/SoeTextureCacheD3D11.dll":
-                case "PluginData/stock-render-texture-catalog.tsv":
+                case StockTextureCatalog:
                 case "PluginData/stock-worker-texture-catalog.tsv":
                 case "PluginData/stock-unobserved-texture-catalog.tsv":
                 case "PluginData/stock-mip-lineage.tsv":

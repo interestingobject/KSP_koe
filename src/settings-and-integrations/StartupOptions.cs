@@ -183,6 +183,10 @@ namespace Soe.Menu
         public static bool Enabled(string key)
         {
             if (key == "texture-route") key = CommunityInstalled ? "community-textures" : "loading";
+#if !KOE_RETOOLED
+            if (ActivePotatoProfile == PotatoProfile.V512R2048 &&
+                (key == "loading" || key == "terrain" || key == "community-textures")) return true;
+#endif
             return Running[key];
         }
 

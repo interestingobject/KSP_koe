@@ -54,6 +54,11 @@ namespace DdsUploadFix
                 Debug.Log("[KOE Potato Mode] Trimmed DDS textures=" + PotatoDds.TrimmedTextures
                     + "; omitted source bytes=" + PotatoDds.OmittedBytes
                     + "; mapped DDS=" + MappedDdsInput.Opened + "; mapped bytes uploaded=" + MappedDdsInput.StreamedBytes);
+                Debug.Log("[KOE Potato Mode] Large DDS/MBM part textures resampled=" + PotatoLargePartTexture.Resized
+                    + "; fallbacks=" + PotatoLargePartTexture.Fallbacks);
+                PotatoDetailedPartTextures.ReapDestroyedTextures();
+                Debug.Log("[KOE Potato Mode] Detailed part textures=" + PotatoDetailedPartTextures.Count
+                    + "; resident BC bytes=" + PotatoDetailedPartTextures.Bytes);
             }
         }
         static Harmony harmony;
@@ -96,13 +101,19 @@ namespace DdsUploadFix
                     transpiler: new HarmonyMethod(typeof(Patch), "Transpile"),
                     finalizer: PotatoDds.Enabled ? new HarmonyMethod(typeof(MappedDdsInput), nameof(MappedDdsInput.End)) : null);
                 if (PotatoDds.Enabled)
+                {
+                    var resize = new HarmonyMethod(typeof(PotatoLargePartTexture), nameof(PotatoLargePartTexture.AfterLoad));
+                    var signature = new[] { typeof(UrlDir.UrlFile), typeof(FileInfo) };
+                    patcher.Patch(AccessTools.DeclaredMethod(typeof(DatabaseLoaderTexture_DDS), "Load", signature), postfix: resize);
+                    patcher.Patch(AccessTools.DeclaredMethod(typeof(DatabaseLoaderTexture_MBM), "Load", signature), postfix: resize);
                     GameEvents.OnGameDatabaseLoaded.Add(new PotatoReport().Complete);
+                }
                 else if (KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsPrefetch"))
                     PrefetchPhase.Register();
             }
             catch
             {
-                patcher.Unpatch(target, HarmonyPatchType.All, Id);
+                patcher.UnpatchAll(Id);
                 throw;
             }
 
