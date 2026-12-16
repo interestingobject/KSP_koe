@@ -78,3 +78,7 @@ The frozen ZIP is `KOE-PotatoLab/Artifacts/KerbalOverEngineering-0.17.10-EpicPot
 | Main menu through flight readiness | 1198.97 | 1443.79 | 254.51 |
 | Flight | 1268.29 | 1533.16 | 244.34 |
 | Orbits | 1307.26 | 1535.96 | 243.89 |
+
+## 1015 MiB working-set target
+
+The accepted r111 comparison exceeds the new 1015 MiB target by 292.26 MiB. The two r111 diagnostics completed the same flight and orbital route. `KOE-PotatoLab/Reports/EpicPotato-r111-full-owner-profile-orbits/MemoryProfile.md` records resident page owners, Unity and Mono counters, lossless LZ4 tests and the bounded terrain-cache replay. The early allocation stacks are in `KOE-PotatoLab/Reports/EpicPotato-r111-early-native-owners-orbits/`. Both are diagnostic runs. The r111 VRAM gate and product package stay at the accepted reference.
