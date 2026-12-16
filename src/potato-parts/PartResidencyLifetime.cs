@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Soe.Menu;
 using UnityEngine;
 
 namespace KoePartResidency
@@ -57,26 +58,82 @@ namespace KoePartResidency
 
         void SceneReady(GameScenes scene)
         {
-            if (scene == GameScenes.MAINMENU && !returning &&
+            if (returning) return;
+            if (scene == GameScenes.MAINMENU &&
                 (compiled.Count != 0 || waiting.Count != 0 || session.Interiors?.HasResidentInteriors == true))
-                host.StartCoroutine(Retire(sceneEpoch));
+                host.StartCoroutine(Retire(sceneEpoch, scene));
+            if (scene == GameScenes.FLIGHT && compiled.Count != 0 &&
+                StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024 &&
+                HighLogic.CurrentGame?.Mode == Game.Modes.SANDBOX)
+                host.StartCoroutine(Retire(sceneEpoch, scene));
         }
 
-        bool AtMenu(int epoch)
+        bool InScene(int epoch, GameScenes scene)
         {
-            return sceneEpoch == epoch && HighLogic.LoadedScene == GameScenes.MAINMENU;
+            return sceneEpoch == epoch && HighLogic.LoadedScene == scene;
         }
 
-        IEnumerator Retire(int epoch)
+        static HashSet<string> FlightRoots()
+        {
+            var vessels = FlightGlobals.Vessels;
+            var saved = HighLogic.CurrentGame?.flightState?.protoVessels;
+            if (FlightGlobals.ActiveVessel == null || vessels == null || saved == null) return null;
+
+            var roots = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var vessel in vessels)
+            {
+                if (vessel == null) continue;
+                AddProtoRoots(vessel.protoVessel, roots);
+                if (vessel.parts == null) continue;
+                foreach (var part in vessel.parts)
+                {
+                    if (part == null) continue;
+                    if (part.partInfo != null) roots.Add(part.partInfo.name);
+                    foreach (PartModule module in part.Modules)
+                        if (module is ModuleInventoryPart inventory && inventory.storedParts != null)
+                            foreach (var cargo in inventory.storedParts.Values)
+                            {
+                                if (cargo == null) continue;
+                                if (!string.IsNullOrEmpty(cargo.partName)) roots.Add(cargo.partName.Replace('_', '.'));
+                                AddProtoPart(cargo.snapshot, roots);
+                            }
+                }
+            }
+            foreach (var vessel in saved) AddProtoRoots(vessel, roots);
+            if (ShipConstruction.ShipConfig != null)
+                roots.UnionWith(StockPartCompiler.CraftPartIds(ShipConstruction.ShipConfig));
+            return roots;
+        }
+
+        static void AddProtoRoots(ProtoVessel vessel, HashSet<string> roots)
+        {
+            if (vessel?.protoPartSnapshots == null) return;
+            foreach (var part in vessel.protoPartSnapshots)
+                AddProtoPart(part, roots);
+        }
+
+        static void AddProtoPart(ProtoPartSnapshot part, HashSet<string> roots)
+        {
+            if (part == null) return;
+            if (!string.IsNullOrEmpty(part.partName)) roots.Add(part.partName);
+            if (part.modules == null) return;
+            foreach (var module in part.modules)
+                StockPartCompiler.AddStoredParts(module?.moduleValues, roots);
+        }
+
+        IEnumerator Retire(int epoch, GameScenes scene)
         {
             returning = true;
             try
             {
                 yield return null;
-                if (!AtMenu(epoch))
+                if (!InScene(epoch, scene))
                     yield break;
-                var parts = session.Parts.RetireUnused(compiled);
-                int interiors = session.Interiors?.RetireUnusedPrefabs() ?? 0;
+                bool atMenu = scene == GameScenes.MAINMENU;
+                var flightRoots = atMenu ? null : FlightRoots();
+                if (!atMenu && flightRoots == null) yield break;
+                var parts = session.Parts.RetireUnused(compiled, flightRoots);
+                int interiors = atMenu ? session.Interiors?.RetireUnusedPrefabs() ?? 0 : 0;
                 foreach (string part in parts)
                 {
                     compiled.Remove(part);
@@ -86,17 +143,17 @@ namespace KoePartResidency
                     waiting.UnionWith(released);
                 }
                 yield return null;
-                if (!AtMenu(epoch))
+                if (!InScene(epoch, scene))
                     yield break;
                 int models = 0;
                 var textures = new List<string>();
-                models += session.Interiors?.RearmModels(session.Models, textures) ?? 0;
+                if (atMenu) models += session.Interiors?.RearmModels(session.Models, textures) ?? 0;
                 foreach (string texture in textures)
                     waiting.Add("T:" + texture);
                 textures.Clear();
                 foreach (string asset in new List<string>(waiting))
                 {
-                    if (!AtMenu(epoch))
+                    if (!InScene(epoch, scene))
                         yield break;
                     if (demand.IsRetained(asset))
                         continue;
@@ -116,14 +173,15 @@ namespace KoePartResidency
                 }
                 if (parts.Count != 0 || models != 0 || interiors != 0)
                     yield return Resources.UnloadUnusedAssets();
-                if (!AtMenu(epoch))
+                if (!InScene(epoch, scene))
                     yield break;
                 int releasedTextures = session.Textures?.RearmUnbound(GameDatabase.Instance, textures) ?? 0;
                 foreach (string texture in textures)
                     if (session.Textures != null && session.Textures.IsPending(texture))
                         waiting.Remove("T:" + texture);
                 Debug.Log("[KOE Part Residency] Retired prefabs=" + parts.Count +
-                          " interiors=" + interiors + " models=" + models + " textures=" + releasedTextures);
+                          " interiors=" + interiors + " models=" + models + " textures=" + releasedTextures +
+                          " scene=" + scene);
             }
             finally
             {

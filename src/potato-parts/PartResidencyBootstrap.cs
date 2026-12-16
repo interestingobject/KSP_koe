@@ -43,7 +43,8 @@ namespace KoePartResidency
                 if (profile.prefetch.Length != 0 || profile.category_assets.Length != 0)
                 {
                     warmup = new CategoryPrefetch(gameData);
-                    warmFiles = profile.prefetch;
+                    if (StartupOptions.ActivePotatoProfile != PotatoProfile.V256R1024)
+                        warmFiles = profile.prefetch;
                     foreach (string row in profile.category_assets)
                     {
                         int separator = row.IndexOf('|');
@@ -118,6 +119,8 @@ namespace KoePartResidency
         {
             Interiors = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024
                 ? new StockInteriorAdmission(harmony, gameData) : null;
+            if (Interiors != null)
+                StockModelStorage.ScopeStockImport(harmony);
             if (profile.model_urls.Length != 0 || Interiors != null)
             {
                 var urls = new List<string>(profile.model_urls);

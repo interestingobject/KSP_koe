@@ -13,8 +13,8 @@ namespace KoePartResidency
     {
         static StockPartCompiler current;
 
-        readonly HashSet<string> allowed;
-        readonly Dictionary<string, string> signatures;
+        HashSet<string> allowed;
+        Dictionary<string, string> signatures;
         readonly Dictionary<string, UrlDir.UrlConfig> pending =
             new Dictionary<string, UrlDir.UrlConfig>(StringComparer.Ordinal);
         readonly Dictionary<string, UrlDir.UrlConfig> compiled =
@@ -74,8 +74,10 @@ namespace KoePartResidency
         {
             if (current == null || current.captured)
                 return;
-            current.captured = true;
             __0 = current.Partition(__0);
+            current.captured = true;
+            current.allowed = null;
+            current.signatures = null;
         }
 
         UrlDir.UrlConfig[] Partition(UrlDir.UrlConfig[] recipes)
@@ -194,6 +196,7 @@ namespace KoePartResidency
                 if (split <= 0 || !uint.TryParse(serialized.Substring(split + 1), out _))
                     continue;
                 required.Add(serialized.Substring(0, split).Replace('_', '.'));
+                AddInventoryRoots(node, required);
             }
             return required;
         }
@@ -208,10 +211,31 @@ namespace KoePartResidency
             foreach (var node in vessel.GetNodes("PART"))
             {
                 string id = node.GetValue("name")?.Replace('_', '.');
-                if (id != null && pending.ContainsKey(id))
-                    required.Add(id);
+                if (!string.IsNullOrEmpty(id)) required.Add(id);
+                AddInventoryRoots(node, required);
             }
+            required.IntersectWith(pending.Keys);
             return Sorted(required);
+        }
+
+        internal static void AddInventoryRoots(ConfigNode part, HashSet<string> required)
+        {
+            foreach (ConfigNode module in part.nodes)
+                if (module.name == "MODULE") AddStoredParts(module, required);
+        }
+
+        internal static void AddStoredParts(ConfigNode module, HashSet<string> required)
+        {
+            var contents = module?.GetNode("STOREDPARTS");
+            if (contents == null) return;
+            foreach (ConfigNode cargo in contents.nodes)
+            {
+                if (cargo.name != "STOREDPART") continue;
+                var name = cargo.GetValue("partName");
+                if (!string.IsNullOrEmpty(name)) required.Add(name.Replace('_', '.'));
+                var snapshot = cargo.GetNode("PART");
+                if (snapshot != null) AddInventoryRoots(snapshot, required);
+            }
         }
 
         static string[] Sorted(HashSet<string> required)
@@ -257,10 +281,10 @@ namespace KoePartResidency
             return RetireUnused(new[] { partId }).Count == 1;
         }
 
-        internal List<string> RetireUnused(IEnumerable<string> parts)
+        internal List<string> RetireUnused(IEnumerable<string> parts, HashSet<string> flightRoots = null)
         {
             var retired = new List<string>();
-            if (compiling || HighLogic.LoadedScene != GameScenes.MAINMENU)
+            if (compiling || HighLogic.LoadedScene != (flightRoots == null ? GameScenes.MAINMENU : GameScenes.FLIGHT))
                 return retired;
             var live = new HashSet<AvailablePart>();
             foreach (var instance in Resources.FindObjectsOfTypeAll<Part>())
@@ -271,7 +295,7 @@ namespace KoePartResidency
                     live.Add(owner);
             }
             foreach (string id in parts)
-                if (TryRetire(id, live))
+                if ((flightRoots == null || !flightRoots.Contains(id)) && TryRetire(id, live))
                     retired.Add(id);
             return retired;
         }

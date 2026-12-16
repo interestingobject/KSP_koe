@@ -330,18 +330,22 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     private IEnumerator RetireUnusedMaps()
     {
         var delay = new WaitForSecondsRealtime(2);
+        bool epic = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024;
+        int idleEpochs = epic ? 2 : 6;
         while (true)
         {
             yield return delay;
             int now = Interlocked.Increment(ref epoch);
+            if (epic) StockPlanetResidency.RetainTerrainMaps(now);
             int detached = 0;
             foreach (var range in Ranges.Values)
             {
-                if (Volatile.Read(ref range.Window) == null || now - Volatile.Read(ref range.UsedInEpoch) < 6)
+                if (range.TerrainEpoch == now || Volatile.Read(ref range.Window) == null ||
+                    now - Volatile.Read(ref range.UsedInEpoch) < idleEpochs)
                     continue;
                 lock (range)
                 {
-                    if (now - Volatile.Read(ref range.UsedInEpoch) >= 6)
+                    if (now - Volatile.Read(ref range.UsedInEpoch) >= idleEpochs)
                     {
                         Volatile.Write(ref range.Window, null);
                         ++detached;
@@ -351,6 +355,36 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             if (detached != 0)
                 Debug.Log("[KOE Potato Mode] Terrain map windows retired=" + detached);
         }
+    }
+
+    internal static SceneMapRange[] GetTerrainMaps(PQS prefab)
+    {
+        if (Ranges.Count == 0) return Array.Empty<SceneMapRange>();
+        var dependencies = new HashSet<SceneMapRange>();
+        foreach (var modifier in prefab.GetComponentsInChildren<PQSMod>(true))
+        {
+            if (modifier == null) continue;
+            for (var type = modifier.GetType(); type != null && type != typeof(PQSMod); type = type.BaseType)
+            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public |
+                                                BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            {
+                if (typeof(MapSO).IsAssignableFrom(field.FieldType))
+                    AddTerrainMap(field.GetValue(modifier) as MapSO, dependencies);
+                else if (field.FieldType.IsArray && field.FieldType.GetArrayRank() == 1 &&
+                         typeof(MapSO).IsAssignableFrom(field.FieldType.GetElementType()) &&
+                         field.GetValue(modifier) is MapSO[] maps)
+                    foreach (var map in maps) AddTerrainMap(map, dependencies);
+            }
+        }
+        if (dependencies.Count == 0) return Array.Empty<SceneMapRange>();
+        var result = new SceneMapRange[dependencies.Count];
+        dependencies.CopyTo(result);
+        return result;
+    }
+
+    private static void AddTerrainMap(MapSO map, HashSet<SceneMapRange> dependencies)
+    {
+        if (map != null && Find(map) is SceneMapRange range) dependencies.Add(range);
     }
 
     private static StockMapWindow WindowFor(SceneMapRange range)

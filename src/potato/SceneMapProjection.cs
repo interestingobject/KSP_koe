@@ -14,6 +14,7 @@ namespace Koe.Potato
         internal readonly int Width, Height, Channels, Offset, Length;
         internal StockMapWindow Window;
         internal int UsedInEpoch;
+        internal int TerrainEpoch;
 
         internal SceneMapRange(string line)
         {

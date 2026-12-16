@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
+using Koe.Potato;
 using Soe.Menu;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -50,19 +51,27 @@ public sealed class StockPlanetResidency : MonoBehaviour
     {
         internal readonly string BodyName;
         internal readonly PQS Prefab;
+        internal readonly SceneMapRange[] Maps;
         internal CelestialBody Body;
+        internal PQS Instance;
         internal float LastDemand;
         internal bool Transitioning;
 
-        internal Terrain(PSystemBody source)
+        internal Terrain(PSystemBody source, SceneMapRange[] maps)
         {
             BodyName = source.celestialBody.bodyName;
             Prefab = source.pqsVersion;
+            Maps = maps;
         }
     }
 
     private readonly Harmony harmony = new Harmony(Owner);
     private readonly Dictionary<int, Terrain> terrains = new Dictionary<int, Terrain>();
+    // Runtime roots retain a body's complete PQS hierarchy, including child ocean spheres.
+    // Descriptor-only readers can reference the stock prefab without creating that edge.
+    private readonly HashSet<CelestialBody> vesselRoots = new HashSet<CelestialBody>();
+    private readonly List<Terrain> resident = new List<Terrain>();
+    private const float QueryRetentionSeconds = 2f;
     private bool reported;
 
     private void Awake()
@@ -161,8 +170,28 @@ public sealed class StockPlanetResidency : MonoBehaviour
         if (owner == null || prefab == null || source.celestialBody == null || source.celestialBody.isHomeWorld ||
             source.celestialBody.pqsController != null || HighLogic.LoadedScene != GameScenes.LOADING)
             return prefab;
-        owner.terrains[source.flightGlobalsIndex] = new Terrain(source);
-        return null;
+        try
+        {
+            owner.terrains[source.flightGlobalsIndex] = new Terrain(source, StockSceneMemory.GetTerrainMaps(prefab));
+            return null;
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[KOE Potato Mode] Stock terrain retained for " + source.celestialBody.bodyName +
+                             ": " + error.GetBaseException().Message);
+            return prefab;
+        }
+    }
+
+    internal static void RetainTerrainMaps(int epoch)
+    {
+        var owner = current;
+        if (owner == null) return;
+        foreach (var node in owner.resident)
+        {
+            if (node.Instance == null) continue;
+            foreach (var map in node.Maps) map.TerrainEpoch = epoch;
+        }
     }
 
     private static PQS ReadTerrainDescriptor(CelestialBody body)
@@ -175,16 +204,20 @@ public sealed class StockPlanetResidency : MonoBehaviour
     {
         var terrain = body.pqsController;
         if (terrain != null && FlightGlobals.currentMainBody == body) return terrain;
-        var record = current?.Find(body);
+        var owner = current;
+        var record = owner?.Find(body);
         if (record == null) return terrain;
         record.LastDemand = Time.realtimeSinceStartup;
         if (terrain != null || record.Transitioning) return terrain;
+        if (record.Instance != null && record.Body == body) return record.Instance;
 
         record.Transitioning = true;
         PQS clone = null;
         try
         {
-            var cameraTarget = FlightCamera.fetch.transform;
+            // Some stock altitude readers are also called from scenes without a flight camera.
+            var camera = FlightCamera.fetch;
+            var cameraTarget = camera != null ? camera.transform : body.transform;
             clone = Object.Instantiate(record.Prefab);
             clone.name = body.bodyName;
             clone.transform.SetParent(body.transform);
@@ -196,9 +229,12 @@ public sealed class StockPlanetResidency : MonoBehaviour
             clone.PrecisePosition = body.position;
             foreach (var modifier in clone.GetComponentsInChildren<PQSMod_AltitudeUV>())
                 modifier.oceanDepth = body.oceanFogPQSDepth;
-            body.pqsSurfaceObjects = clone.GetComponentsInChildren<PQSSurfaceObject>(true);
-            body.pqsController = clone;
+            var surfaceObjects = clone.GetComponentsInChildren<PQSSurfaceObject>(true);
+            if (!owner.resident.Contains(record)) owner.resident.Add(record);
+            record.Instance = clone;
             record.Body = body;
+            body.pqsSurfaceObjects = surfaceObjects;
+            body.pqsController = clone;
             Debug.Log("[KOE Potato Mode] Materialized stock terrain for " + body.bodyName);
             return clone;
         }
@@ -217,38 +253,63 @@ public sealed class StockPlanetResidency : MonoBehaviour
 
     private IEnumerator RetireTerrain()
     {
-        var interval = new WaitForSecondsRealtime(2);
+        var interval = new WaitForSecondsRealtime(0.5f);
         while (current == this)
         {
             yield return interval;
             if (HighLogic.LoadedScene == GameScenes.LOADING) continue;
             if (!reported)
             {
-                Debug.Log("[KOE Potato Mode] Deferred stock terrain bodies=" + terrains.Count);
+                int maps = 0;
+                foreach (var node in terrains.Values) maps += node.Maps.Length;
+                Debug.Log("[KOE Potato Mode] Deferred stock terrain bodies=" + terrains.Count + " map edges=" + maps);
                 reported = true;
             }
             var loaded = FlightGlobals.VesselsLoaded;
-            if (loaded == null) continue;
+            if (loaded == null || resident.Count == 0) continue;
+            vesselRoots.Clear();
+            var activeBody = FlightGlobals.currentMainBody;
+            if (activeBody != null) vesselRoots.Add(activeBody);
+            foreach (var vessel in loaded)
+                if (vessel != null && vessel.mainBody != null) vesselRoots.Add(vessel.mainBody);
+
             float now = Time.realtimeSinceStartup;
-            foreach (var entry in terrains.Values)
+            for (int i = resident.Count - 1; i >= 0; --i)
             {
+                var entry = resident[i];
                 var body = entry.Body;
-                if (entry.Transitioning || body == null || body == FlightGlobals.currentMainBody || now - entry.LastDemand < 6f)
+                var clone = entry.Instance;
+                if (clone == null)
+                {
+                    ForgetTerrain(i, entry);
                     continue;
-                var clone = body.pqsController;
-                if (clone == null || Busy(clone) || loaded.Exists(vessel => vessel != null && vessel.mainBody == body)) continue;
+                }
+                if (entry.Transitioning || vesselRoots.Contains(body) ||
+                    now - entry.LastDemand < QueryRetentionSeconds || Busy(clone)) continue;
+
                 entry.Transitioning = true;
                 try
                 {
+                    if (body != null && ReferenceEquals(body.pqsController, clone))
+                    {
+                        body.pqsController = null;
+                        body.pqsSurfaceObjects = Array.Empty<PQSSurfaceObject>();
+                    }
                     Object.DestroyImmediate(clone.gameObject);
-                    body.pqsController = null;
-                    body.pqsSurfaceObjects = Array.Empty<PQSSurfaceObject>();
-                    entry.Body = null;
-                    Debug.Log("[KOE Potato Mode] Retired stock terrain for " + body.bodyName);
+                    ForgetTerrain(i, entry);
+                    Debug.Log("[KOE Potato Mode] Retired stock terrain for " + entry.BodyName);
                 }
                 finally { entry.Transitioning = false; }
             }
+            vesselRoots.Clear();
         }
+    }
+
+    private void ForgetTerrain(int index, Terrain entry)
+    {
+        entry.Body = null;
+        entry.Instance = null;
+        resident.RemoveAt(index);
     }
 
     private static bool Busy(PQS sphere)

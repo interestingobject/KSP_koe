@@ -50,3 +50,23 @@ Working set peaked shortly after the transition to Pol. Private commit peaked ju
 The older instrumented r59 startup trace identified allocator paths for shader work (293 MiB), meshes (139 MiB), Mono (135 MiB), textures (84 MiB), audio (76 MiB), asset I/O (75 MiB) and animation (60 MiB). Those amounts are historical startup attribution. A separate r96 flight snapshot found 149.41 MiB reachable from Mono roots. Neither capture measures who owns the r109 private pages at Pol.
 
 The next attribution point is Pol, against the same capture immediately after ignition. Separate live native geometry and terrain buffers, empty or reusable Unity allocator pages, and reachable Mono objects. After the menu becomes ready, file mappings are too small to close the Epic RAM gap by themselves.
+
+## Terrain and part ownership experiment
+
+Epic r111 tracks the resident PQS nodes by physical owners. The current body and loaded vessels keep their terrain live. Stock queries retain requested terrain for a short grace period, and busy child spheres still block retirement. A PQS node holds edges to the stock map windows it uses. The Windows fixture reported 14 deferred bodies and 15 such edges. Map pixels still come from the same stock bytes.
+
+The audited part catalogue uses craft, vessel, saved vessel, and nested inventory dependencies. Epic stops warming the entire catalogue at the main menu. In Sandbox flight, an audited prefab loaded during editing can be returned to its deferred recipe when no flight root uses it. Shared model and texture claims are checked independently. The normal eager path remains for stock parts whose prefab reads have not been made demand-aware.
+
+The Mono cleanup scopes `PartReader.file` to the synchronous model import, restores a nested import's outer file, and releases the one-time recipe identity tables after catalogue partitioning. An instrumented run confirmed `PartReader.file` was clear, both nested inventory recipes were selected, and an intentionally preloaded unused Advanced Canard was returned to its recipe together with one model and one texture. The normal run completed with 345 powered-flight parts and all 17 orbital visits. Across 17 orbital captures, the maximum mean RGB difference from r109 was 0.47% with independently timed views.
+
+| Preview | Peak working set (MiB) | Peak private commit (MiB) | Highest sampled VRAM counter (MiB) | VRAM comparison |
+|---|---:|---:|---:|---|
+| r109 reference | 1326.00 | 1523.85 | 255.30 | Reference |
+| r110 residency roots | 1309.11 | 1533.12 | 253.93 | Rejected, flight dedicated increased by 512,000 bytes |
+| r111 with map dependencies | 1307.26 | 1535.96 | 254.51 | Passed against r109 |
+
+The r111 performance run was unfocused. Its flight timing is excluded from FPS qualification. Its working set was 18.74 MiB lower than r109 while private commit was 12.11 MiB higher. r111 remains a preview. It exceeds the Epic RAM limit by 283.26 MiB, and the r109 acceptance record remains the reference.
+
+The separate instrumented flight captured 125.53 MiB of reachable Mono objects just after ignition and 123.02 MiB on Pol. An external address-space inventory at the same two stages measured approximately 1135.28 MiB and 1159.55 MiB of resident private allocations. These are different metrics and the samples were not simultaneous. The growing footprint is not explained by reachable Mono objects. Native allocation ownership and reusable pages still need attribution at Pol.
+
+The preview is `KOE-PotatoLab/Artifacts/KerbalOverEngineering-0.17.10-PotatoMode-r111-preview.zip`, SHA-256 `987f24b163aa822f1166fcb8f3626d46137088ed9246b9737a3f500a29e1c54e`. The lean comparison is under `KOE-PotatoLab/Reports/EpicPotato-r111-terrain-map-graph-orbits/`. The dependency and heap diagnostics are under `KOE-PotatoLab/Reports/EpicPotato-r111-dependency-probe-orbits/`.

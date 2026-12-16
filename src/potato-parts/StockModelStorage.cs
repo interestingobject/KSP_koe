@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
+using HarmonyLib;
 using UnityEngine;
 
 namespace KoePartResidency
@@ -10,6 +11,7 @@ namespace KoePartResidency
     // independently, but GameDatabase must see the model and its file added or removed together.
     internal sealed class StockModelStorage
     {
+        [ThreadStatic] static int imports;
         readonly GameDatabase database;
         readonly Func<UrlDir.UrlFile, GameObject> importModel;
         readonly int mainThread = Thread.CurrentThread.ManagedThreadId;
@@ -25,6 +27,31 @@ namespace KoePartResidency
                 throw new MissingMethodException("PartReader.Read(UrlDir.UrlFile)");
             importModel = (Func<UrlDir.UrlFile, GameObject>)Delegate.CreateDelegate(
                 typeof(Func<UrlDir.UrlFile, GameObject>), read);
+        }
+
+        internal static void ScopeStockImport(Harmony harmony)
+        {
+            var reader = typeof(GameDatabase).Assembly.GetType("PartReader", true);
+            var read = AccessTools.DeclaredMethod(reader, "Read", new[] { typeof(UrlDir.UrlFile) });
+            var file = AccessTools.DeclaredField(reader, "file");
+            if (read?.ReturnType != typeof(GameObject) || file?.FieldType != typeof(UrlDir.UrlFile) || !file.IsStatic)
+                throw new MissingMemberException("Stock model reader file context");
+            harmony.Patch(read,
+                prefix: new HarmonyMethod(typeof(StockModelStorage), nameof(BeginImport)),
+                finalizer: new HarmonyMethod(typeof(StockModelStorage), nameof(EndImport)));
+        }
+
+        static void BeginImport(UrlDir.UrlFile ___file, out UrlDir.UrlFile __state)
+        {
+            // ReadTextures needs the current file during import. A nested import must restore its outer file.
+            __state = imports++ == 0 ? null : ___file;
+        }
+
+        static void EndImport(ref UrlDir.UrlFile ___file, UrlDir.UrlFile __state)
+        {
+            if (imports == 0) return;
+            --imports;
+            ___file = __state;
         }
 
         internal GameObject GetOrLoad(UrlDir.UrlFile file)
