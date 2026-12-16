@@ -1,15 +1,16 @@
-# Epic Potato r109 checkpoint
+# Epic Potato memory reference
 
-The experimental `V256R1024` profile is preserved on `feature/potato-epic` for stock KSP 1.12.5.3190. The measured result uses the prepared Potato Lab fixture and remains a preview. It passed the 256 MiB VRAM budget and exceeded the 1024 MiB working-set budget by 302 MiB.
+Epic r111 is the accepted `V256R1024` memory reference on `feature/potato-epic` for stock KSP 1.12.5.3190. The measured result uses the prepared Potato Lab fixture. It passed the 256 MiB VRAM budget and exceeded the 1024 MiB working-set budget by 283.26 MiB.
 
 ## Comparison
 
-Both references used Direct3D 11 at 1280 × 720 with a 345-part powered flight and all 17 orbital visits. VRAM is the higher of the WDDM local and per-process dedicated counters.
+The references used Direct3D 11 at 1280 × 720 with a 345-part powered flight and all 17 orbital visits. VRAM is the higher of the WDDM local and per-process dedicated counters.
 
 | Reference | Peak working set (MiB) | Peak private commit (MiB) | Peak WDDM local (MiB) | Peak dedicated (MiB) | Flight median FPS |
 |---|---:|---:|---:|---:|---:|
 | Rare r53 | 1668.86 | 1903.30 | 491.09 | 483.97 | 74.26 |
-| Epic r109 | 1326.00 | 1523.85 | 255.30 | 255.02 | 74.58 |
+| Epic r109, previous reference | 1326.00 | 1523.85 | 255.30 | 255.02 | 74.58 |
+| Epic r111, accepted memory reference | 1307.26 | 1535.96 | 89.07 | 254.51 | Unfocused run |
 
 Rare uses stock texture quality 2, caps the part texture preparation at 512 pixels and loads additional language atlases on demand. Epic selects quality 3, keeping one fewer level for textures subject to that setting. On those textures the top resident level has half the width and height. The prepared archive also refers directly to 671 selected stock mip chains, so asset reads skip the higher levels. Technical textures and UI exceptions keep their own rules. Three single-level world textures and three loading images are prepared at half width and height in the Epic fixture.
 
@@ -26,7 +27,7 @@ The r109 run used one Unity worker and the Mono settings `GC_FREE_SPACE_DIVISOR=
 
 ## VRAM acceptance
 
-`tools/Test-PotatoMemoryBudget.py` compares each counter in bytes against the matching reference phase. A rise in either counter rejects the candidate even if its overall peak is unchanged. The reference is 491.09 MiB WDDM local and 483.97 MiB dedicated at the highest Rare samples, and 255.30 MiB WDDM local and 255.02 MiB dedicated for Epic. See `VRAM_REFERENCES` for the exact four-phase thresholds. The gate requires the same GPU, game settings, craft, save, resolution and full orbital route, with continuous sampling.
+`tools/Test-PotatoMemoryBudget.py` compares each counter in bytes against the matching reference phase. A rise in either counter rejects the candidate even if its overall peak is unchanged. The recorded peak is 491.09 MiB WDDM local and 483.97 MiB dedicated for Rare, and 89.07 MiB WDDM local and 254.51 MiB dedicated for Epic r111. The exact four-phase thresholds are in `tools/potato-vram-records.json`. The gate requires the same GPU, game settings, craft, save, resolution and full orbital route, with continuous sampling.
 
 Run the benchmark with `KOE-PotatoLab/Run-VerifiedPotatoPackage.ps1` or its profile wrapper. The runner records hashes for the tested preview ZIP and reports in `CandidateRun.json`. Use that result to freeze an accepted archive locally:
 
@@ -65,8 +66,15 @@ The Mono cleanup scopes `PartReader.file` to the synchronous model import, resto
 | r110 residency roots | 1309.11 | 1533.12 | 253.93 | Rejected, flight dedicated increased by 512,000 bytes |
 | r111 with map dependencies | 1307.26 | 1535.96 | 254.51 | Passed against r109 |
 
-The r111 performance run was unfocused. Its flight timing is excluded from FPS qualification. Its working set was 18.74 MiB lower than r109 while private commit was 12.11 MiB higher. r111 remains a preview. It exceeds the Epic RAM limit by 283.26 MiB, and the r109 acceptance record remains the reference.
+The r111 performance run was unfocused. Its flight timing is excluded from FPS qualification. Its working set was 18.74 MiB lower than r109 and private commit was 12.11 MiB higher. Ivan accepted r111 as the Epic memory reference. It exceeds the final Epic RAM limit by 283.26 MiB.
 
 The separate instrumented flight captured 125.53 MiB of reachable Mono objects just after ignition and 123.02 MiB on Pol. An external address-space inventory at the same two stages measured approximately 1135.28 MiB and 1159.55 MiB of resident private allocations. These are different metrics and the samples were not simultaneous. The growing footprint is not explained by reachable Mono objects. Native allocation ownership and reusable pages still need attribution at Pol.
 
-The preview is `KOE-PotatoLab/Artifacts/KerbalOverEngineering-0.17.10-PotatoMode-r111-preview.zip`, SHA-256 `987f24b163aa822f1166fcb8f3626d46137088ed9246b9737a3f500a29e1c54e`. The lean comparison is under `KOE-PotatoLab/Reports/EpicPotato-r111-terrain-map-graph-orbits/`. The dependency and heap diagnostics are under `KOE-PotatoLab/Reports/EpicPotato-r111-dependency-probe-orbits/`.
+The frozen ZIP is `KOE-PotatoLab/Artifacts/KerbalOverEngineering-0.17.10-EpicPotato-r111-Lab.zip`, SHA-256 `987f24b163aa822f1166fcb8f3626d46137088ed9246b9737a3f500a29e1c54e`. The lean comparison is under `KOE-PotatoLab/Reports/EpicPotato-r111-terrain-map-graph-orbits/`. The dependency and heap diagnostics are under `KOE-PotatoLab/Reports/EpicPotato-r111-dependency-probe-orbits/`.
+
+| r111 phase | Peak working set (MiB) | Peak private commit (MiB) | Peak dedicated VRAM (MiB) |
+|---|---:|---:|---:|
+| Startup | 991.86 | 1200.26 | 236.00 |
+| Main menu through flight readiness | 1198.97 | 1443.79 | 254.51 |
+| Flight | 1268.29 | 1533.16 | 244.34 |
+| Orbits | 1307.26 | 1535.96 | 243.89 |
