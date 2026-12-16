@@ -212,7 +212,7 @@ public sealed class PotatoFontBacking : MonoBehaviour
         string runtime = Path.GetDirectoryName(Path.GetDirectoryName(typeof(PotatoFontBacking).Assembly.Location));
         string catalog = Path.Combine(runtime, "PluginData", "font-atlases.tsv");
         var known = VerifiedFontAtlasMemory.ReadCatalog(catalog);
-        bool mixed = StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048;
+        bool mixed = StartupOptions.PotatoModeEnabled;
         string halfCatalog = Path.Combine(runtime, "PluginData", "Potato", "stock-1125-half-fonts.tsv");
         var half = mixed && File.Exists(halfCatalog) ? VerifiedFontAtlasMemory.ReadCatalog(halfCatalog) : known;
 
@@ -275,7 +275,7 @@ public sealed class PotatoHalfMenuFonts : MonoBehaviour
 {
     private void Start()
     {
-        if (StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048 &&
+        if (StartupOptions.PotatoModeEnabled &&
             Application.platform == RuntimePlatform.WindowsPlayer)
             PotatoFontBacking.ReleaseStockAtlases(true);
         Destroy(this);

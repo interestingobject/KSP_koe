@@ -9,7 +9,7 @@ namespace Koe.Potato
     internal static class JoolSwirlProjection
     {
         internal const string Name = "koe_potato_jool_rgb8.resS";
-        internal static bool HalfResolution => StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048;
+        internal static bool HalfResolution => StartupOptions.PotatoModeEnabled;
         private static int Factor => HalfResolution ? 2 : 4;
         internal static int Width => 8192 / Factor;
         internal static int Height => 4096 / Factor;

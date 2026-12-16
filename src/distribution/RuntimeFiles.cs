@@ -11,6 +11,16 @@ namespace Koe.Distribution
         const string Options = "PluginData/options.cfg";
         const string StockTextureCatalog = "PluginData/stock-render-texture-catalog.tsv";
         const string PotatoTextureCatalog = "PluginData/Potato/stock-render-texture-catalog.tsv";
+        static readonly HashSet<string> ExternalModPlugins = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "KOE.BurstPqsStartupGuard", "KOE.CloudMainMenuResidency", "KOE.EveCloudNormalMapResidency",
+            "KOE.EveMappedSdfUpload", "KOE.EveParticleCameraLifetime", "KOE.EveParticleHolderLifetime",
+            "KOE.EveParticleMeshUpload", "KOE.FarWorkerLifetime", "KOE.FireflyPartialUnloadLifetime",
+            "KOE.KerbalEngineerLifetime", "KOE.KerbalEngineerSettingsLifetime", "KOE.PlanetRingMemory",
+            "KOE.ScattererMappedAtlasUpload", "KOE.ScattererNativeMotionMode", "KOE.ScattererEvaPortrait",
+            "KOE.ScattererSunflareReloadLifetime", "KOE.ShineFixInteriorLifetime", "SoeFarTextureAdmission",
+            "StockOverEngineering.FarVoxelPool", "StockOverEngineering.Firefly",
+        };
         public readonly List<string> Plugins = new List<string>();
         public bool PotatoBudget { get; private set; }
 
@@ -37,7 +47,9 @@ namespace Koe.Distribution
             bool stock = lane == "1.12.5";
             if (repairIndex && !File.Exists(Inside(target, Options)))
                 CarryOptions(mod, laneRoot, target, active);
-            bool potatoBudget = stock && UsesPotatoBudget(Inside(target, Options));
+            string potatoMode = stock ? ReadPotatoMode(Inside(target, Options)) : "";
+            bool potatoBudget = potatoMode == "V512R2048" || potatoMode == "V256R1024";
+            bool epicStock = potatoMode == "V256R1024" && IsStockGameData(game);
             var files = new RuntimeFiles { PotatoBudget = potatoBudget };
             foreach (var entry in entries)
             {
@@ -51,7 +63,8 @@ namespace Koe.Distribution
                     CopyVerified(Inside(source, entry.Relative + ".koefile"), path, entry.Digest);
                 // Potato profiles disable shadow rendering. Avoid starting the shadow batcher's extra D3D11 device.
                 if (plugin && !(potatoBudget &&
-                    entry.Relative == "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll"))
+                    entry.Relative == "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll") &&
+                    !(epicStock && ExternalModPlugins.Contains(Path.GetFileNameWithoutExtension(entry.Relative))))
                     files.Plugins.Add(path);
             }
             if (repairIndex) CopyVerified(index, cachedIndex, digest);
@@ -61,9 +74,9 @@ namespace Koe.Distribution
             return files;
         }
 
-        static bool UsesPotatoBudget(string options)
+        static string ReadPotatoMode(string options)
         {
-            if (!File.Exists(options)) return false;
+            if (!File.Exists(options)) return "";
             string value = "";
             foreach (string line in File.ReadLines(options))
             {
@@ -71,7 +84,25 @@ namespace Koe.Distribution
                 if (delimiter > 0 && line.Substring(0, delimiter).Trim() == "potato-mode")
                     value = line.Substring(delimiter + 1).Trim();
             }
-            return value == "V512R2048" || value == "V256R1024";
+            return value;
+        }
+
+        static bool IsStockGameData(string game)
+        {
+            string path = Path.Combine(game, "GameData");
+            foreach (string directory in Directory.EnumerateDirectories(path))
+            {
+                string name = Path.GetFileName(directory);
+                if (name != "Squad" && name != "KerbalOverEngineering" && name != "000_Harmony")
+                    return false;
+            }
+            foreach (string file in Directory.EnumerateFiles(path))
+            {
+                string extension = Path.GetExtension(file);
+                if (extension.Equals(".cfg", StringComparison.OrdinalIgnoreCase) ||
+                    extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return true;
         }
 
         static void ShareStockAssets(string mod, string target, List<Entry> entries, bool potatoBudget)

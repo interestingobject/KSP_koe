@@ -57,7 +57,8 @@ namespace KoePartResidency
 
         void SceneReady(GameScenes scene)
         {
-            if (scene == GameScenes.MAINMENU && !returning && (compiled.Count != 0 || waiting.Count != 0))
+            if (scene == GameScenes.MAINMENU && !returning &&
+                (compiled.Count != 0 || waiting.Count != 0 || session.Interiors?.HasResidentInteriors == true))
                 host.StartCoroutine(Retire(sceneEpoch));
         }
 
@@ -75,6 +76,7 @@ namespace KoePartResidency
                 if (!AtMenu(epoch))
                     yield break;
                 var parts = session.Parts.RetireUnused(compiled);
+                int interiors = session.Interiors?.RetireUnusedPrefabs() ?? 0;
                 foreach (string part in parts)
                 {
                     compiled.Remove(part);
@@ -88,6 +90,10 @@ namespace KoePartResidency
                     yield break;
                 int models = 0;
                 var textures = new List<string>();
+                models += session.Interiors?.RearmModels(session.Models, textures) ?? 0;
+                foreach (string texture in textures)
+                    waiting.Add("T:" + texture);
+                textures.Clear();
                 foreach (string asset in new List<string>(waiting))
                 {
                     if (!AtMenu(epoch))
@@ -108,7 +114,7 @@ namespace KoePartResidency
                     else if (asset.StartsWith("T:", StringComparison.Ordinal))
                         textures.Add(url);
                 }
-                if (parts.Count != 0 || models != 0)
+                if (parts.Count != 0 || models != 0 || interiors != 0)
                     yield return Resources.UnloadUnusedAssets();
                 if (!AtMenu(epoch))
                     yield break;
@@ -117,7 +123,7 @@ namespace KoePartResidency
                     if (session.Textures != null && session.Textures.IsPending(texture))
                         waiting.Remove("T:" + texture);
                 Debug.Log("[KOE Part Residency] Retired prefabs=" + parts.Count +
-                          " models=" + models + " textures=" + releasedTextures);
+                          " interiors=" + interiors + " models=" + models + " textures=" + releasedTextures);
             }
             finally
             {

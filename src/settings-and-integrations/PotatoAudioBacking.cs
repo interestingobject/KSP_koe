@@ -30,9 +30,14 @@ namespace Soe.Menu
                 foreach (var clip in Resources.FindObjectsOfTypeAll<AudioClip>())
                 {
                     if (clip == null || clip.loadType != AudioClipLoadType.DecompressOnLoad ||
-                        clip.loadState != AudioDataLoadState.Loaded || clip.channels != 2 || !MatchesStockClip(clip))
+                        clip.channels != 2 || !MatchesStockClip(clip))
+                        continue;
+                    bool prepared = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024 &&
+                                    !clip.preloadAudioData && clip.loadState == AudioDataLoadState.Unloaded;
+                    if (clip.loadState != AudioDataLoadState.Loaded && !prepared)
                         continue;
                     matching[clip.name] = matching.ContainsKey(clip.name) ? null : clip;
+                    if (prepared) Debug.Log("[KOE Potato Mode] Startup audio remains deferred: " + clip.name);
                 }
 
                 foreach (var pair in matching)

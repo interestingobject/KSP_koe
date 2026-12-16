@@ -29,6 +29,8 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     private ReleaseCachePages releaseCachePages;
     private StockFontDemand fontDemand;
     private StockVisiblePlanetMips visiblePlanetMips;
+    private StockFacilityArtDemand facilityArt;
+    private bool bootFacilityArt;
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -67,14 +69,12 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             string data = Path.GetFullPath(Application.dataPath);
             string cache = Path.Combine(game, "KOE-cache", "potato");
             string source = Path.Combine(data, "sharedassets9.assets");
-            bool mixed = StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048;
-            string projected = Path.Combine(cache, mixed ? "stock-1125-mixed-bc1-sharedassets9.assets" : "stock-1125-v4-sharedassets9.assets");
-            string swirlFile = Path.Combine(cache, mixed ? "half-bc1-" + JoolSwirlProjection.Name : JoolSwirlProjection.Name);
+            string projected = Path.Combine(cache, StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024
+                ? "stock-1125-epic-sharedassets9.assets" : "stock-1125-mixed-bc1-sharedassets9.assets");
+            string swirlFile = Path.Combine(cache, "half-bc1-" + JoolSwirlProjection.Name);
             var ranges = SceneMapProjection.ReadRanges(Path.Combine(assets, "stock-1125-map-ranges.tsv"));
-            var mixedCatalog = mixed ? new StockMixedTextureCatalog(Path.Combine(assets, "stock-1125-mixed-mips.tsv")) : null;
-            SceneMapProjection.Prepare(source, projected, ranges, mixedCatalog?.SceneEdits(source));
-            var lowerMips = LoadVisualMips(assets);
-            projected = UseVisualMips(lowerMips, "scene", projected, cache);
+            var mixedCatalog = new StockMixedTextureCatalog(Path.Combine(assets, "stock-1125-mixed-mips.tsv"));
+            SceneMapProjection.Prepare(source, projected, ranges, mixedCatalog.SceneEdits(source));
             JoolSwirlProjection.Prepare(source + ".resS", swirlFile);
             foreach (var range in ranges) Ranges.Add(range.Name, range);
 
@@ -103,12 +103,20 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             countSwirl = Bind<CountRedirects>(native, "KoeSwirlRedirectCount");
             if (!install(source, projected, Path.Combine(data, JoolSwirlProjection.Name), swirlFile))
                 throw new InvalidOperationException("Unity file redirect unavailable");
-            InstallAtlasOverlay(native, data, cache, lowerMips, mixedCatalog);
-            if (fontDemand != null && mixed)
+            InstallAtlasOverlay(native, data, cache, mixedCatalog);
+            if (fontDemand != null)
                 bootFontSignatures = Path.Combine(assets, "stock-1125-half-fonts.tsv");
             if (mixedCatalog != null)
             {
                 var installVisual = Bind<EnableAtlasOverlay>(native, "KoeEnableVisualArchive");
+                if (StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024)
+                {
+                    try { facilityArt = new StockFacilityArtDemand(data, cache, installVisual.Invoke, bootFacilityArt); }
+                    catch (Exception error)
+                    {
+                        Debug.LogWarning("[KOE Potato Mode] Stock facility art retained: " + error.GetBaseException().Message);
+                    }
+                }
                 int visualArchives = 0;
                 foreach (string leaf in mixedCatalog.Names)
                 {
@@ -161,40 +169,14 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             }
         }
         if (fontDemand != null) StartCoroutine(fontDemand.RetireUnused());
+        if (facilityArt != null) StartCoroutine(facilityArt.RetireUnused());
         StartCoroutine(ReportRedirects());
         StartCoroutine(RetireUnusedMaps());
+        if (StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024 && releaseCachePages != null)
+            StartCoroutine(RetireBootShaderCache(releaseCachePages));
     }
 
-    private static StockVisualMipProjection LoadVisualMips(string assets)
-    {
-        if (StartupOptions.ActivePotatoProfile != PotatoProfile.V256R1024) return null;
-        try
-        {
-            return new StockVisualMipProjection(Path.Combine(assets, "stock-1125-lower-mips.json"));
-        }
-        catch (Exception error)
-        {
-            Debug.LogWarning("[KOE Potato Mode] Lower mip catalog unavailable: " + error.GetBaseException().Message);
-            return null;
-        }
-    }
-
-    private static string UseVisualMips(StockVisualMipProjection lowerMips, string role, string source, string cache)
-    {
-        if (lowerMips == null) return source;
-        try
-        {
-            return lowerMips.Prepare(role, source, cache);
-        }
-        catch (Exception error)
-        {
-            Debug.LogWarning("[KOE Potato Mode] Lower stock mips unavailable for " + role + ": " + error.GetBaseException().Message);
-            return source;
-        }
-    }
-
-    private void InstallAtlasOverlay(IntPtr native, string data, string cache, StockVisualMipProjection lowerMips,
-                                     StockMixedTextureCatalog mixedCatalog)
+    private void InstallAtlasOverlay(IntPtr native, string data, string cache, StockMixedTextureCatalog mixedCatalog)
     {
         string original = Path.Combine(data, "sharedassets0.assets");
         StockFontDemand demand = null;
@@ -206,11 +188,17 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             {
                 if (!SystemInfo.SupportsTextureFormat(TextureFormat.Alpha8))
                     throw new NotSupportedException("Alpha8 uploads are unavailable");
+                bool epic = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024;
                 string projected = Path.Combine(cache, "stock-1125-dormant-font-atlases.assets");
                 string bank = Path.Combine(cache, "stock-1125-compact-atlases.a8");
+                if (epic && StockDormantAtlasArchive.HasPreparedInput(original, bank, out bootFacilityArt))
+                {
+                    fontDemand = new StockFontDemand(bank);
+                    Debug.Log("[KOE Potato Mode] Prepared startup font bank ready");
+                    return;
+                }
                 StockDormantAtlasArchive.Prepare(original, projected, bank);
-                projected = UseVisualMips(lowerMips, "main", projected, cache);
-                if (mixedCatalog != null) projected = mixedCatalog.Prepare(original, projected, cache);
+                projected = mixedCatalog.Prepare(original, projected, cache);
                 demand = new StockFontDemand(bank);
                 if (!install(original, projected)) throw new InvalidOperationException("Unity font archive redirect unavailable");
                 fontDemand = demand;
@@ -286,6 +274,29 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
             Debug.Log("[KOE Potato Mode] Unlocked mapped shader cache bytes=" + retirement.Result);
     }
 
+    private static IEnumerator RetireBootShaderCache(ReleaseCachePages release)
+    {
+        const uint batchMiB = 64;
+        const ulong batchBytes = batchMiB * 1048576UL;
+        ulong total = 0;
+        var interval = new WaitForSecondsRealtime(0.08f);
+        for (int pass = 0; pass < 8 && HighLogic.LoadedScene == GameScenes.LOADING; ++pass)
+        {
+            var retirement = Task.Run(() => release(batchMiB));
+            while (!retirement.IsCompleted) yield return null;
+            if (retirement.IsFaulted)
+            {
+                Debug.LogWarning("[KOE Potato Mode] Early shader cache eviction unavailable: " +
+                                 retirement.Exception.GetBaseException().Message);
+                break;
+            }
+            total += retirement.Result;
+            if (retirement.Result < batchBytes) break;
+            yield return interval;
+        }
+        Debug.Log("[KOE Potato Mode] Unlocked boot shader cache bytes=" + total);
+    }
+
     private static IEnumerator RetireEffects(GameScenes scene)
     {
         // Let the previous scene's transient sources finish before touching their clips.
@@ -313,6 +324,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         GameEvents.onLevelWasLoadedGUIReady.Remove(SceneReady);
         fontDemand?.Dispose();
         visiblePlanetMips?.Dispose();
+        facilityArt?.Dispose();
     }
 
     private IEnumerator RetireUnusedMaps()

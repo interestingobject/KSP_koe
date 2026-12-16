@@ -1,9 +1,23 @@
 #define WIN32_LEAN_AND_MEAN
 #include <d3d11.h>
+#include <dxgi1_3.h>
 #include <wrl/client.h>
 #include <array>
 
 using Microsoft::WRL::ComPtr;
+
+extern "C" __declspec(dllexport) HRESULT WINAPI KoeTrimStockSceneDevice(ID3D11Resource* reference)
+{
+    if (!reference) return E_INVALIDARG;
+    ComPtr<ID3D11Device> device;
+    reference->GetDevice(&device);
+    if (!device) return E_FAIL;
+    ComPtr<IDXGIDevice3> dxgi;
+    const HRESULT status = device.As(&dxgi);
+    if (FAILED(status)) return status;
+    dxgi->Trim();
+    return S_OK;
+}
 
 static ID3D11Texture2D* CreateDetailedTexture(
     ID3D11Resource* reference, const BYTE* bytes, UINT length, UINT width, UINT height,

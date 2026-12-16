@@ -32,15 +32,14 @@ namespace KoePartResidency
             try
             {
                 var profile = PartResidencyProfile.Load(Path.Combine(runtime, "PluginData/Potato/stock-1125-parts.json"), gameData);
-                session = new PartResidencySession(harmony, profile, this);
+                session = new PartResidencySession(harmony, profile, gameData, this);
                 palette = gameObject.AddComponent<EditorDeferredPalette>();
                 palette.Compiler = session.Parts;
                 palette.SetGroups(profile.part_groups);
                 palette.WarmCategory = WarmCategory;
                 DontDestroyOnLoad(gameObject);
                 GameEvents.onLevelWasLoadedGUIReady.Add(WarmAtMenu);
-                if (StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048)
-                    GameEvents.onLevelWasLoadedGUIReady.Add(RetireEditorThumbnails);
+                GameEvents.onLevelWasLoadedGUIReady.Add(RetireEditorThumbnails);
                 if (profile.prefetch.Length != 0 || profile.category_assets.Length != 0)
                 {
                     warmup = new CategoryPrefetch(gameData);
@@ -113,17 +112,24 @@ namespace KoePartResidency
         internal readonly StockModelAdmission Models;
         internal readonly StockTextureAdmission Textures;
         internal readonly StockPartCompiler Parts;
+        internal readonly StockInteriorAdmission Interiors;
 
-        internal PartResidencySession(Harmony harmony, PartResidencyProfile profile, MonoBehaviour host)
+        internal PartResidencySession(Harmony harmony, PartResidencyProfile profile, string gameData, MonoBehaviour host)
         {
-            if (profile.model_urls.Length != 0)
-                Models = new StockModelAdmission(harmony, profile.model_urls);
-            if (profile.dds_urls.Length != 0 || profile.texture_urls.Length != 0)
+            Interiors = StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024
+                ? new StockInteriorAdmission(harmony, gameData) : null;
+            if (profile.model_urls.Length != 0 || Interiors != null)
+            {
+                var urls = new List<string>(profile.model_urls);
+                if (Interiors != null) urls.AddRange(Interiors.ModelUrls);
+                Models = new StockModelAdmission(harmony, urls);
+            }
+            if (profile.dds_urls.Length != 0 || profile.texture_urls.Length != 0 || Interiors != null)
             {
                 var urls = new List<string>(profile.dds_urls);
                 urls.AddRange(profile.texture_urls);
-                Textures = new StockTextureAdmission(harmony, urls,
-                    StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048);
+                if (Interiors != null) urls.AddRange(Interiors.TextureUrls);
+                Textures = new StockTextureAdmission(harmony, urls, deferThumbnails: true);
             }
             Parts = new StockPartCompiler(harmony, profile.part_ids, profile.part_signatures);
             new EditorCraftDemand(harmony, Parts, host);

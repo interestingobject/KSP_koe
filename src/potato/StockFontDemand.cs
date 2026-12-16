@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using HarmonyLib;
+using KSP.Localization;
 using TMPro;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
@@ -54,6 +55,8 @@ namespace Koe.Potato
                     harmony.Patch(AccessTools.DeclaredMethod(owner, "GenerateTextMesh"), prefix: Hook(nameof(PrimaryFont)));
                 harmony.Patch(AccessTools.DeclaredMethod(typeof(TMP_Text), "ValidateHtmlTag"),
                               postfix: Hook(nameof(TaggedFont)));
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(FontSettings), nameof(FontSettings.ChangeLanguage),
+                    Type.EmptyTypes), prefix: Hook(nameof(UseCurrentLanguage)));
                 current = this;
             }
             catch
@@ -70,6 +73,17 @@ namespace Koe.Potato
         public static void TaggedFont(bool __result, TMP_FontAsset ___m_currentFontAsset)
         {
             if (__result) current?.Demand(___m_currentFontAsset);
+        }
+
+        private static bool UseCurrentLanguage(FontSettings __instance, ref bool __result)
+        {
+            if (__instance.Font == null) return true;
+            string locale = Localizer.Instance == null ? Localizer.GetLanguageIdFromFile() : Localizer.CurrentLanguage;
+            if (string.IsNullOrEmpty(locale)) locale = "en-us";
+            __result = __instance.ChangeLanguage(locale) ||
+                       (locale != "en-us" && __instance.ChangeLanguage("en-us"));
+            if (!__result) __instance.Font.fallbackFontAssets?.Clear();
+            return false;
         }
 
         internal void RetireBootFallbacks(string signatures)
@@ -91,7 +105,7 @@ namespace Koe.Potato
                     continue;
                 if (!texture.isReadable)
                 {
-                    if (record.StreamOffset > 0 && ReplaceStreamed(texture, record, expected, fonts)) ++streamed;
+                    if (record.Streamed && ReplaceStreamed(texture, record, expected, fonts)) ++streamed;
                     continue;
                 }
                 var raw = texture.GetRawTextureData<byte>();
@@ -198,7 +212,7 @@ namespace Koe.Potato
             if (texture.width != 1) return;
 
             var definition = item.Record;
-            int width = definition.Width / 2, height = definition.Height / 2;
+            int width = definition.LoadedWidth, height = definition.LoadedHeight;
             using (var view = bank.CreateViewAccessor(definition.BankOffset, width * height, MemoryMappedFileAccess.Read))
             {
                 byte* bytes = null;

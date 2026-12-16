@@ -8,11 +8,12 @@ internal static class PotatoMemoryProfile
     internal const string Second = "V256R1024";
 
     private static readonly string Profile = Read();
-    internal static bool Enabled => Profile == First || Profile == Second;
-    internal static bool KeepsSelectedPartDetail => Profile == First;
+    internal static bool Enabled => Profile == First || IsEpic;
+    internal static bool IsEpic => Profile == Second;
+    internal static bool KeepsSelectedPartDetail => Enabled;
     internal static long RamBytes => (Profile == Second ? 1024L : 2048L) * 1024 * 1024;
     internal static int LoadingWorkers => Profile == Second ? 1 : 2;
-    internal static int MaxTextureSide => Profile == Second ? 64 : 512;
+    internal const int MaxTextureSide = 512;
     internal static double TextureScale(int width, int height)
     {
         return Math.Min(1.0, (double)MaxTextureSide / Math.Max(width, height));

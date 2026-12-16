@@ -42,7 +42,19 @@ namespace Koe.Potato
         private const string SourceSha256 = "09E9525AB0FA6AA359FCE06BE20735BFBDB4E4339CC597DA019ED2B7D5D81C3C";
         private const string ProjectionSha256 = "81FB85CCB54F107AFA49210F8CFB5310FD876DFD63FC7DA1B571B5F2CD6C46F6";
         private const string MixedProjectionSha256 = "A551EC79F39A68D562681732C26982F59958C46E16675F11D773301AB29B9225";
-        private static bool MixedPolicy => StartupOptions.ActivePotatoProfile == PotatoProfile.V512R2048;
+        private const string EpicProjectionSha256 = "DDF82239AAF32FB2020CED0EF20D3991052A62A64EF7F50F129D4F13AE434D0A";
+        private const string EpicD3D11ProjectionSha256 = "59A02533176BCB80272593407F6F146FB8BD1F9787AB24BCDA31C340FC63CE9D";
+        private const string EpicD3D11PcmProjectionSha256 = "D1D09F3F20C3D79704A54AC69D3C808A7C95D758FD8E416B6CE2642710B78E47";
+        private const string EpicD3D11ShadowProjectionSha256 = "844F1AB1915F429D259D0FCA15860CA6D1DAE87AA899CB89E2915194E0A5A2D7";
+        private const string EpicD3D11PackedVerticesSha256 = "19455FA9CD89997489E7BF528EBEE2268223FEE9C1A2CFEE6900B8F6FC77EF23";
+        private const string EpicD3D11ResidentMipSha256 = "F8B07FFA7C2B8DECBB6BCC759B44F0DD858087FCD24B49FBC4DB45792E85A5D2";
+        private const string EpicD3D11RawMipSha256 = "BB9D70D9642AC2B32653E6BE0B7973EEF684A911BE6189EDF900D94A8D490B6C";
+        private const string EpicDetailTailSha256 = "D8B346FCF3986E90480CE48410376E538B2F12CD8CBC9CC235145157186C339A";
+        private const string EpicStreamingWorldSha256 = "BC4936F603576DF6E069EB7B62D4658894AE70EC253521338EF0B05BE49219D0";
+        private const string EpicForwardWorldSha256 = "96ADD94C74B3C6CA3774CB13ED7682B6A7360DF5BD0167B040A0E3434238475B";
+        private const string EpicDetailBankSha256 = "21C041F9C14B8F8AE9F91A301712E9FA3FF8D67BB174CFD34DCC1256460F2EF8";
+        private static bool MixedPolicy => StartupOptions.PotatoModeEnabled;
+        private static bool EpicPolicy => StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024;
         private const int SourceBytes = 552175132;
         private const int CountOffset = 3649, TableStart = 3656, TableCount = 21148, EntryBytes = 20;
         internal const int HeaderBytes = 427856;
@@ -96,6 +108,35 @@ namespace Koe.Potato
             {
                 if (source.Length != SourceBytes || Digest(source) != SourceSha256)
                     throw new InvalidDataException("Unreviewed stock scene archive");
+                if (EpicPolicy && UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D11)
+                {
+                    string d3d = Path.Combine(Path.GetDirectoryName(destination), "stock-1125-epic-d3d11-sharedassets9.assets");
+                    if (File.Exists(d3d))
+                        using (var prepared = File.OpenRead(d3d))
+                        {
+                            string digest = Digest(prepared);
+                            if (digest == EpicD3D11ProjectionSha256 || digest == EpicD3D11PcmProjectionSha256)
+                                return d3d;
+                            if (GameSettings.SHADOWS_QUALITY == 0 &&
+                                UnityEngine.QualitySettings.shadows == UnityEngine.ShadowQuality.Disable)
+                            {
+                                if (digest == EpicD3D11ShadowProjectionSha256)
+                                {
+                                    UnityEngine.Debug.Log("[KOE Potato Mode] Using the Direct3D world shader archive for disabled shadows");
+                                    return d3d;
+                                }
+                                bool detailBank = digest == EpicDetailTailSha256 || digest == EpicStreamingWorldSha256 ||
+                                                  digest == EpicForwardWorldSha256;
+                                if ((digest == EpicD3D11PackedVerticesSha256 || digest == EpicD3D11ResidentMipSha256 ||
+                                     digest == EpicD3D11RawMipSha256 || (detailBank && HasDetailBank(sourcePath))) &&
+                                    PackedVertexFormatsSupported())
+                                {
+                                    UnityEngine.Debug.Log("[KOE Potato Mode] Using the Direct3D world archive with compact static vertex streams");
+                                    return d3d;
+                                }
+                            }
+                        }
+                }
                 source.Position = 0;
                 var header = new byte[HeaderBytes];
                 ReadFully(source, header, header.Length);
@@ -138,6 +179,22 @@ namespace Koe.Potato
             }
         }
 
+        private static bool HasDetailBank(string sourcePath)
+        {
+            string file = Path.Combine(Path.GetDirectoryName(sourcePath), "koe_epic_world_details.resS");
+            if (!File.Exists(file)) return false;
+            using (var bank = File.OpenRead(file))
+                return bank.Length == 3 * 1024 * 1024 && Digest(bank) == EpicDetailBankSha256;
+        }
+
+        private static bool PackedVertexFormatsSupported()
+        {
+            return UnityEngine.SystemInfo.SupportsVertexAttributeFormat(UnityEngine.Rendering.VertexAttributeFormat.SNorm8, 4) &&
+                   UnityEngine.SystemInfo.SupportsVertexAttributeFormat(UnityEngine.Rendering.VertexAttributeFormat.SNorm16, 4) &&
+                   UnityEngine.SystemInfo.SupportsVertexAttributeFormat(UnityEngine.Rendering.VertexAttributeFormat.Float16, 2) &&
+                   UnityEngine.SystemInfo.SupportsVertexAttributeFormat(UnityEngine.Rendering.VertexAttributeFormat.Float16, 4);
+        }
+
         private static List<Edit> BuildEdits(IEnumerable<SceneMapRange> ranges,
                                             IReadOnlyList<StockMixedTextureCatalog.Patch> visualEdits)
         {
@@ -146,9 +203,18 @@ namespace Koe.Potato
             foreach (var range in ranges)
                 edits.Add(new Edit(range.Offset - sizeof(int), range.Length + sizeof(int), emptyArray));
 
-            int terrainMip = MixedPolicy ? 2 : 1;
+            int terrainMip = EpicPolicy ? 3 : MixedPolicy ? 2 : 1;
             RetainTerrainMipTail(edits, 88859656, 1024, 4, 11, terrainMip); // diffuseTextureArray
             RetainTerrainMipTail(edits, 122414184, 512, 3, 10, terrainMip); // normalTextureArray
+            if (EpicPolicy)
+            {
+                const int noise = 79272128;
+                const int firstMipBytes = 128 * 128 * 128 * 4;
+                const int tailBytes = 9586980 - firstMipBytes;
+                edits.Add(Ints(noise + 36, 64, 64, 64, 7, tailBytes));
+                edits.Add(Ints(noise + 84, tailBytes));
+                edits.Add(new Edit(noise + 88, firstMipBytes, Array.Empty<byte>()));
+            }
             byte[] preloadOff = { 0 };
             foreach (int offset in StockEffectAudio.PreloadFlag.Values)
                 edits.Add(new Edit(offset, 1, preloadOff));
@@ -199,7 +265,8 @@ namespace Koe.Potato
         {
             if (!File.Exists(path)) return false;
             using (var stream = File.OpenRead(path))
-                return stream.Length == expectedSize && Digest(stream) == (MixedPolicy ? MixedProjectionSha256 : ProjectionSha256);
+                return stream.Length == expectedSize &&
+                       Digest(stream) == (EpicPolicy ? EpicProjectionSha256 : MixedPolicy ? MixedProjectionSha256 : ProjectionSha256);
         }
 
         private static void VerifyHeader(byte[] header)
