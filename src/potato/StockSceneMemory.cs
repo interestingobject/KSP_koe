@@ -22,6 +22,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
     private static readonly FieldInfo Data = AccessTools.DeclaredField(typeof(MapSO), "_data");
     private static readonly Dictionary<string, SceneMapRange> Ranges = new Dictionary<string, SceneMapRange>(StringComparer.Ordinal);
     private static MemoryMappedFile file;
+    private static StockTerrainLz4Archive terrainArchive;
     private static int epoch;
     [ThreadStatic] private static string recentName;
     [ThreadStatic] private static SceneMapRange recentRange;
@@ -80,6 +81,19 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
 
             // Keep the file open. Read-only windows are created separately for maps in use.
             file = MemoryMappedFile.CreateFromFile(source, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+            string terrainArchivePath = Environment.GetEnvironmentVariable("KOE_POTATO_TERRAIN_LZ4");
+            if (StartupOptions.ActivePotatoProfile == PotatoProfile.V256R1024 && !string.IsNullOrEmpty(terrainArchivePath))
+            {
+                try
+                {
+                    terrainArchive = new StockTerrainLz4Archive(terrainArchivePath, ranges);
+                    Debug.Log("[KOE Potato Mode] Terrain LZ4 maps=" + terrainArchive.MapCount);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogWarning("[KOE Potato Mode] Terrain LZ4 unavailable: " + error.GetBaseException().Message);
+                }
+            }
             foreach (string getter in new[] {
                 "GreyByte", "GreyFloat", "PixelByte", "GetPixelByte", "GetPixelFloat",
                 "GetPixelColor", "GetPixelColor32", "GetPixelHeightAlpha"
@@ -327,6 +341,13 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         facilityArt?.Dispose();
     }
 
+    private void OnApplicationQuit()
+    {
+        if (terrainArchive != null)
+            Debug.Log("[KOE Potato Mode] Terrain LZ4 decoded blocks=" + terrainArchive.CacheMisses +
+                      " bulk restores=" + terrainArchive.BulkRestores);
+    }
+
     private IEnumerator RetireUnusedMaps()
     {
         var delay = new WaitForSecondsRealtime(2);
@@ -450,6 +471,24 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         return data[index];
     }
 
+    public static byte ReadTerrainLz4(byte[] data, int index, MapSO owner)
+    {
+        if (data != null && data.Length == 0)
+        {
+            var range = Find(owner);
+            if (range != null)
+            {
+                if ((uint)index >= (uint)range.Length) throw new IndexOutOfRangeException();
+                if (range.ArchiveBlock >= 0) return terrainArchive.Read(range.ArchiveBlock, index);
+                var window = WindowFor(range);
+                byte value = window.Pointer[index];
+                GC.KeepAlive(window);
+                return value;
+            }
+        }
+        return data[index];
+    }
+
     public static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {
         var code = new List<CodeInstruction>(instructions);
@@ -458,7 +497,7 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         if (reads == 0 || arrays != reads)
             throw new NotSupportedException("Map reader changed: " + __originalMethod.Name + " (owners="
                 + string.Join(",", (IEnumerable<string>)Harmony.GetPatchInfo(__originalMethod)?.Owners ?? new string[0]) + ")");
-        var read = AccessTools.DeclaredMethod(typeof(StockSceneMemory), nameof(Read));
+        var read = AccessTools.DeclaredMethod(typeof(StockSceneMemory), terrainArchive == null ? nameof(Read) : nameof(ReadTerrainLz4));
         foreach (var instruction in code)
         {
             if (instruction.opcode != OpCodes.Ldelem_U1)
@@ -480,9 +519,14 @@ public sealed unsafe class StockSceneMemory : MonoBehaviour
         var range = Find(map);
         if (range == null) return null;
         var restored = new byte[range.Length];
-        var window = WindowFor(range);
-        Marshal.Copy((IntPtr)window.Pointer, restored, 0, range.Length);
-        GC.KeepAlive(window);
+        if (range.ArchiveBlock >= 0)
+            terrainArchive.Copy(range.ArchiveBlock, restored);
+        else
+        {
+            var window = WindowFor(range);
+            Marshal.Copy((IntPtr)window.Pointer, restored, 0, range.Length);
+            GC.KeepAlive(window);
+        }
         byte[] previous = backing;
         backing = restored;
         return previous;

@@ -15,6 +15,7 @@ namespace Koe.Potato
         internal StockMapWindow Window;
         internal int UsedInEpoch;
         internal int TerrainEpoch;
+        internal int ArchiveBlock = -1;
 
         internal SceneMapRange(string line)
         {
