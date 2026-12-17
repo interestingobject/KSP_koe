@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -46,7 +47,7 @@ namespace Koe.Distribution
             return null;
         }
 
-        static int LoadPlugins(RuntimeFiles runtime)
+        int LoadPlugins(RuntimeFiles runtime)
         {
             var loader = AddonLoader.Instance;
             var startAddon = typeof(AddonLoader).GetMethod("StartAddon", BindingFlags.Instance | BindingFlags.NonPublic,
@@ -78,6 +79,7 @@ namespace Koe.Distribution
             foreach (var candidate in order) candidate.Load();
 
             var instantAddons = new List<Action>();
+            Action prepareTextureCache = null;
             foreach (var candidate in order)
             {
                 if (candidate.assembly == null)
@@ -94,15 +96,31 @@ namespace Koe.Distribution
                     var attributes = type.GetCustomAttributes(typeof(KSPAddon), true);
                     if (attributes.Length == 0) continue;
                     var addon = (KSPAddon)attributes[0];
-                    instantAddons.Add(() => startAddon.Invoke(loader,
-                        new object[] { candidate, type, addon, KSPAddon.Startup.Instantly }));
+                    Action start = () => startAddon.Invoke(loader,
+                        new object[] { candidate, type, addon, KSPAddon.Startup.Instantly });
+                    if (runtime.PotatoBudget && candidate.name == "StockTextureCacheBootstrap" &&
+                        type.FullName == "StockTextureCacheBootstrap")
+                        prepareTextureCache = start;
+                    else
+                        instantAddons.Add(start);
                 }
             }
 
             // Both KSP loaders snapshot the plugin count at the start of this pass.
             // Run the new entries through KSP's own once/scene checks for this pass.
             foreach (var start in instantAddons) start();
+            if (prepareTextureCache != null) StartCoroutine(PrepareAfterBootUploads(prepareTextureCache));
             return order.Count;
+        }
+
+        static IEnumerator PrepareAfterBootUploads(Action prepare)
+        {
+            // Cache initialization synchronizes the render thread. Finish the frame that
+            // retired the stock fallback atlases before submitting the native setup.
+            yield return new WaitForEndOfFrame();
+            yield return null;
+            try { prepare(); }
+            catch (Exception error) { Debug.LogError(Prefix + "Stock texture cache: " + error.GetBaseException()); }
         }
 
         static void Schedule(AssemblyLoader.LoadedAssembly candidate, HashSet<AssemblyLoader.LoadedAssembly> pending,

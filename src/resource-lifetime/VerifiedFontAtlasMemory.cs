@@ -47,12 +47,7 @@ public sealed class VerifiedFontAtlasMemory : MonoBehaviour
         string root = Path.GetDirectoryName(Path.GetDirectoryName(typeof(VerifiedFontAtlasMemory).Assembly.Location));
         string catalog = Path.Combine(root, "PluginData", "font-atlases.tsv");
         if (!File.Exists(catalog)) yield break;
-        var reference = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        foreach (var line in File.ReadAllLines(catalog))
-        {
-            var row = line.Split('\t');
-            if (row.Length == 4) reference[row[0]] = row;
-        }
+        var reference = ReadCatalog(catalog);
         var textures = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().Where(font => font != null &&
 #if KOE_RETOOLED
             font.atlasPopulationMode == AtlasPopulationMode.Static && font.atlasTexture != null && font.material != null &&
@@ -66,14 +61,30 @@ public sealed class VerifiedFontAtlasMemory : MonoBehaviour
         long totalBytes = 0;
         foreach (var atlas in textures)
         {
-            string[] row;
-            if (atlas == null || !atlas.isReadable || atlas.format != TextureFormat.Alpha8 || atlas.mipmapCount != 1 ||
-                !reference.TryGetValue(atlas.name, out row) || row[1] != atlas.width.ToString() ||
-                row[2] != atlas.height.ToString()) continue;
-            totalBytes += ReleaseBacking(atlas, row[3], verify, measure);
+            totalBytes += ReleaseKnownAtlas(atlas, reference, verify, measure);
             yield return null;
         }
         if (totalBytes > 0) Debug.Log(Log + "Released " + totalBytes + " bytes from verified stock font atlases.");
+    }
+
+    internal static Dictionary<string, string[]> ReadCatalog(string path)
+    {
+        var entries = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(path))
+        {
+            var row = line.Split('\t');
+            if (row.Length == 4) entries[row[0]] = row;
+        }
+        return entries;
+    }
+
+    internal static long ReleaseKnownAtlas(Texture2D atlas, Dictionary<string, string[]> entries, bool verify, bool measure)
+    {
+        string[] row;
+        if (atlas == null || !atlas.isReadable || atlas.format != TextureFormat.Alpha8 || atlas.mipmapCount != 1 ||
+            !entries.TryGetValue(atlas.name, out row) || row[1] != atlas.width.ToString() ||
+            row[2] != atlas.height.ToString()) return 0;
+        return ReleaseBacking(atlas, row[3], verify, measure);
     }
 
     private static unsafe long ReleaseBacking(Texture2D atlas, string signature, bool verify, bool measure)
@@ -124,7 +135,7 @@ public sealed class VerifiedFontAtlasMemory : MonoBehaviour
         return Hash(NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(data), data.Length);
     }
 
-    private static unsafe byte[] Hash(void* input, int length)
+    internal static unsafe byte[] Hash(void* input, int length)
     {
         var output = new byte[32];
         return BCryptHash(Sha256Provider, IntPtr.Zero, 0, input, length, output, output.Length) == 0 ? output : null;
@@ -135,3 +146,139 @@ public sealed class VerifiedFontAtlasMemory : MonoBehaviour
         return (end - start) * 1000d / Stopwatch.Frequency;
     }
 }
+
+#if !KOE_RETOOLED
+[KSPAddon(KSPAddon.Startup.Instantly, true)]
+public sealed class PotatoFontBacking : MonoBehaviour
+{
+    private static readonly HashSet<string> Fallbacks = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "drfont_daraehand_Basic SDF Atlas", "851H-kktt01 SDF Atlas", "851H-kktt02 SDF Atlas",
+        "NotoSansCJK-K01-Regular SDF Atlas", "NotoSansCJK-K02-Regular SDF Atlas",
+        "NotoSansCJK02-Regular SDF Atlas", "NotoSansCJK03-Regular SDF Atlas",
+        "NotoSansCJK04-Regular SDF Atlas"
+    };
+
+    private void Awake()
+    {
+        if (!StartupOptions.PotatoModeEnabled || !StartupOptions.Enabled("loading") ||
+            Application.platform != RuntimePlatform.WindowsPlayer)
+        {
+            Destroy(this);
+            return;
+        }
+        StartCoroutine(PrepareAtlases());
+    }
+
+    internal static void ReleaseStockAtlases(bool halfOnly = false)
+    {
+        using (var work = StockAtlases(halfOnly, stagger: false))
+            while (work.MoveNext()) { }
+    }
+
+    private IEnumerator PrepareAtlases()
+    {
+        try
+        {
+            yield return null;
+            using (var work = StockAtlases(halfOnly: false, stagger: true))
+                while (Advance(work)) yield return work.Current;
+
+            using (var work = PotatoStreamedFontAtlases.Compact())
+                while (Advance(work)) yield return work.Current;
+        }
+        finally { Destroy(this); }
+    }
+
+    private static bool Advance(IEnumerator work)
+    {
+        try { return work.MoveNext(); }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[KOE Potato Mode] Early atlas release unavailable: " + error.Message);
+            return false;
+        }
+    }
+
+    internal static IEnumerator AtlasUploadBoundary()
+    {
+        // Unity retires the previous allocation after its queued texture upload runs.
+        yield return new WaitForEndOfFrame();
+        yield return null;
+    }
+
+    private static IEnumerator<object> StockAtlases(bool halfOnly, bool stagger)
+    {
+        string runtime = Path.GetDirectoryName(Path.GetDirectoryName(typeof(PotatoFontBacking).Assembly.Location));
+        string catalog = Path.Combine(runtime, "PluginData", "font-atlases.tsv");
+        var known = VerifiedFontAtlasMemory.ReadCatalog(catalog);
+        bool mixed = StartupOptions.PotatoModeEnabled;
+        string halfCatalog = Path.Combine(runtime, "PluginData", "Potato", "stock-1125-half-fonts.tsv");
+        var half = mixed && File.Exists(halfCatalog) ? VerifiedFontAtlasMemory.ReadCatalog(halfCatalog) : known;
+
+        long released = 0;
+        long reduced = 0;
+        byte[] scratch = null;
+        foreach (var atlas in Resources.FindObjectsOfTypeAll<Texture2D>())
+        {
+            long saved = ReduceVerifiedFallback(atlas, half, mixed, ref scratch);
+            reduced += saved;
+            if (saved != 0 && stagger)
+                yield return AtlasUploadBoundary();
+            else if (saved == 0 && !halfOnly)
+                released += VerifiedFontAtlasMemory.ReleaseKnownAtlas(atlas, known, false, false);
+        }
+        Debug.Log("[KOE Potato Mode] Early font CPU bytes released=" + released);
+        Debug.Log("[KOE Potato Mode] Verified atlas pixel bytes reduced=" + reduced);
+    }
+
+    private static unsafe long ReduceVerifiedFallback(Texture2D atlas, Dictionary<string, string[]> known, bool mixed,
+                                                      ref byte[] scratch)
+    {
+        if (atlas == null || !atlas.isReadable || atlas.format != TextureFormat.Alpha8 ||
+            atlas.mipmapCount != 1 || atlas.width < 2 || atlas.height < 2 ||
+            (!mixed && (!Fallbacks.Contains(atlas.name) || atlas.width != atlas.height ||
+                        atlas.width != 4096 && atlas.width != 2048)) ||
+            !known.TryGetValue(atlas.name, out var reference) ||
+            reference[1] != atlas.width.ToString() || reference[2] != atlas.height.ToString())
+            return 0;
+
+        int width = atlas.width, height = atlas.height;
+        int halfWidth = width / 2, halfHeight = height / 2;
+        var source = atlas.GetRawTextureData<byte>();
+        if (source.Length != width * height) return 0;
+        var signature = VerifiedFontAtlasMemory.Hash(NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(source), source.Length);
+        if (signature == null || !string.Equals(reference[3], BitConverter.ToString(signature).Replace("-", ""),
+            StringComparison.OrdinalIgnoreCase))
+            return 0;
+
+        int pixels = halfWidth * halfHeight;
+        if (scratch == null || scratch.Length < pixels) scratch = new byte[pixels];
+        for (int y = 0; y < halfHeight; ++y)
+        for (int x = 0; x < halfWidth; ++x)
+        {
+            int offset = (y * width + x) * 2;
+            scratch[y * halfWidth + x] = (byte)((source[offset] + source[offset + 1] +
+                source[offset + width] + source[offset + width + 1] + 2) / 4);
+        }
+
+        if (!atlas.Resize(halfWidth, halfHeight, TextureFormat.Alpha8, false)) return 0;
+        var target = atlas.GetRawTextureData<byte>();
+        for (int i = 0; i < pixels; ++i) target[i] = scratch[i];
+        atlas.Apply(false, true);
+        return width * height - pixels;
+    }
+}
+
+[KSPAddon(KSPAddon.Startup.MainMenu, true)]
+public sealed class PotatoHalfMenuFonts : MonoBehaviour
+{
+    private void Start()
+    {
+        if (StartupOptions.PotatoModeEnabled &&
+            Application.platform == RuntimePlatform.WindowsPlayer)
+            PotatoFontBacking.ReleaseStockAtlases(true);
+        Destroy(this);
+    }
+}
+#endif

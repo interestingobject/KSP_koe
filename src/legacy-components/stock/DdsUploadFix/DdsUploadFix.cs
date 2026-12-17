@@ -46,6 +46,21 @@ namespace DdsUploadFix
         static readonly ConstructorInfo Memory = typeof(MemoryStream).GetConstructor(new[] { typeof(byte[]) });
         static readonly MethodInfo ReadBytes = typeof(BinaryReader).GetMethod("ReadBytes", new[] { typeof(int) });
         static readonly MethodInfo LoadBytes = typeof(Texture2D).GetMethod("LoadRawTextureData", new[] { typeof(byte[]) });
+        sealed class PotatoReport
+        {
+            public void Complete()
+            {
+                GameEvents.OnGameDatabaseLoaded.Remove(Complete);
+                Debug.Log("[KOE Potato Mode] Trimmed DDS textures=" + PotatoDds.TrimmedTextures
+                    + "; omitted source bytes=" + PotatoDds.OmittedBytes
+                    + "; mapped DDS=" + MappedDdsInput.Opened + "; mapped bytes uploaded=" + MappedDdsInput.StreamedBytes);
+                Debug.Log("[KOE Potato Mode] Large DDS/MBM part textures resampled=" + PotatoLargePartTexture.Resized
+                    + "; fallbacks=" + PotatoLargePartTexture.Fallbacks);
+                PotatoDetailedPartTextures.ReapDestroyedTextures();
+                Debug.Log("[KOE Potato Mode] Detailed part textures=" + PotatoDetailedPartTextures.Count
+                    + "; resident BC bytes=" + PotatoDetailedPartTextures.Bytes);
+            }
+        }
         static Harmony harmony;
         public static long AvoidedCopies, AvoidedCopyBytes;
         public static MemoryStream OpenBuffer(byte[] bytes)
@@ -55,6 +70,11 @@ namespace DdsUploadFix
 
         public static void Upload(Texture2D texture, BinaryReader reader, int count)
         {
+            if (reader.BaseStream is MappedDdsInput mapped)
+            {
+                mapped.Upload(texture, count);
+                return;
+            }
             using (var payload = new PinnedPayload(reader, count))
             {
                 texture.LoadRawTextureData(payload.Pointer, payload.Count);
@@ -65,7 +85,7 @@ namespace DdsUploadFix
 
         public static void Apply()
         {
-            if (!KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsDirectUpload")
+            if (!PotatoDds.Enabled && !KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsDirectUpload")
                 && !KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsPrefetch"))
                 return;
             if (harmony != null)
@@ -76,31 +96,46 @@ namespace DdsUploadFix
             var patcher = new Harmony(Id);
             try
             {
-                patcher.Patch(target, null, null, new HarmonyMethod(typeof(Patch), "Transpile"));
-                if (KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsPrefetch"))
+                patcher.Patch(target,
+                    prefix: PotatoDds.Enabled ? new HarmonyMethod(typeof(MappedDdsInput), nameof(MappedDdsInput.Begin)) : null,
+                    transpiler: new HarmonyMethod(typeof(Patch), "Transpile"),
+                    finalizer: PotatoDds.Enabled ? new HarmonyMethod(typeof(MappedDdsInput), nameof(MappedDdsInput.End)) : null);
+                if (PotatoDds.Enabled)
+                {
+                    var resize = new HarmonyMethod(typeof(PotatoLargePartTexture), nameof(PotatoLargePartTexture.AfterLoad));
+                    var signature = new[] { typeof(UrlDir.UrlFile), typeof(FileInfo) };
+                    patcher.Patch(AccessTools.DeclaredMethod(typeof(DatabaseLoaderTexture_DDS), "Load", signature), postfix: resize);
+                    patcher.Patch(AccessTools.DeclaredMethod(typeof(DatabaseLoaderTexture_MBM), "Load", signature), postfix: resize);
+                    GameEvents.OnGameDatabaseLoaded.Add(new PotatoReport().Complete);
+                }
+                else if (KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsPrefetch"))
                     PrefetchPhase.Register();
             }
             catch
             {
-                patcher.Unpatch(target, HarmonyPatchType.All, Id);
+                patcher.UnpatchAll(Id);
                 throw;
             }
 
             harmony = patcher;
-            Debug.Log("[DdsUploadFix] Loaded 1.0.0: upload original DDS payload without a second managed copy; DXT data and mipmaps unchanged.");
+            Debug.Log(PotatoDds.Enabled
+                ? "[KOE Potato Mode] Stock DDS mip limit active; speculative DDS prefetch disabled."
+                : "[DdsUploadFix] Loaded 1.0.0: upload original DDS payload without a second managed copy; DXT data and mipmaps unchanged.");
         }
 
         public static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> source)
         {
             var code = source.Select(c => new CodeInstruction(c)).ToList();
-            bool direct = KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsDirectUpload");
+            bool direct = PotatoDds.Enabled || KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsDirectUpload");
             bool prefetch = KerbalOverEngineering.Options.Settings.Enabled("Stock.DdsPrefetch");
             int streams = 0, uploads = 0, reads = 0, files = 0;
             for (int i = 0; i < code.Count; i++)
             {
                 if (code[i].Calls(typeof(File).GetMethod("ReadAllBytes", new[] { typeof(string) })))
                 {
-                    if (prefetch)
+                    if (PotatoDds.Enabled)
+                        code[i].operand = typeof(MappedDdsInput).GetMethod(nameof(MappedDdsInput.Open));
+                    else if (prefetch)
                         code[i].operand = typeof(PrefetchPhase).GetMethod("Read");
                     files++;
                 }
@@ -109,8 +144,8 @@ namespace DdsUploadFix
                     continue;
                 if (code[i].opcode == OpCodes.Newobj && Equals(code[i].operand, Memory))
                 {
-                    code[i].opcode = OpCodes.Call;
-                    code[i].operand = typeof(Patch).GetMethod("OpenBuffer");
+                    code[i].opcode = PotatoDds.Enabled ? OpCodes.Nop : OpCodes.Call;
+                    code[i].operand = PotatoDds.Enabled ? null : typeof(Patch).GetMethod("OpenBuffer");
                     streams++;
                 }
 

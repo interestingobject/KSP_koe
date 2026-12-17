@@ -78,7 +78,16 @@ namespace KerbalOverEngineering.Options
 
             // AI-generated comment: Unknown memory availability disables speculative queues; normal
             // synchronous loading remains available on other platforms.
-            return new LoadingResources(Environment.ProcessorCount, total, available);
+            int processors = Environment.ProcessorCount;
+#if KOE_POTATO_MODE
+            if (PotatoMemoryProfile.Enabled)
+            {
+                total = Math.Min(total, PotatoMemoryProfile.RamBytes);
+                available = Math.Min(available, total);
+                processors = Math.Min(processors, PotatoMemoryProfile.LoadingWorkers);
+            }
+#endif
+            return new LoadingResources(processors, total, available);
         }
     }
 }
