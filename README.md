@@ -1,7 +1,7 @@
 # Kerbal OverEngineering
 
 <p align="center">
-  <img src="docs/benchmarks/0.17.3/overview.png" alt="KOE 0.17.3 benchmark summary comparing stock 720p and the full 1440p graphics stack with and without KOE" width="100%">
+  <img src="docs/benchmarks/0.18.0/potato-mode-metrics.png" alt="KOE 0.18.0 Potato Mode benchmarks at 720p. Rare used 503.36 MiB VRAM, Epic used 219.00 MiB, and Legendary used 128.27 MiB. All three ran at about 74 median FPS." width="100%">
 </p>
 
 <p align="center">
@@ -18,9 +18,15 @@
   <a href="https://github.com/rockmeowstar/KSP_koe/issues">Report an issue</a>
 </p>
 
-KOE improves loading, resource use and flight performance in Kerbal Space Program. The **0.17** series brings the StockOverEngineering work into KOE, with grouped in-game options and optional integrations for popular mods.
+KOE improves loading, resource use and flight performance in Kerbal Space Program, with grouped in-game options and optional integrations for popular mods.
 
-**0.18.0** adds opt-in Potato Mode for stock Windows KSP. The included launcher opens KSP directly in Rare, Epic, or Legendary and defaults to Off on a clean installation.
+## What's new in 0.18.0
+
+- **Potato Mode** adds three optional profiles for stock Windows KSP. Rare targets 512 MiB of VRAM, Epic targets 256 MiB, and Legendary targets 128 MiB. A clean installation starts in **Off**.
+- **Direct launch** opens KSP from the profile picker and remembers your selection. Saves and user preferences are shared with the regular installation.
+- **Lower resource residency** loads stock part assets on demand in the editor. Epic and Legendary prepare their resource caches from the installed game, and Legendary streams detailed planet textures as needed.
+
+### Previous updates
 
 **0.17.10** adds CPU presets and a persistent Custom profile. Presets preserve memory and visual settings. Parallel Heat Shielding is experimental on Windows KSP 1.12.5 and is off by default.
 
@@ -46,6 +52,8 @@ One ZIP supports **KSP 1.12.5** and **KSP1Retooled 1.13 on Unity 6000.7**. KOE d
 
 **Upgrading.** Move the existing `GameData/KerbalOverEngineering` folder outside `GameData` before extracting. Copy its `PluginData/options.cfg` into the new folder to retain your settings. Also move any separate `GameData/StockOverEngineering` installation outside `GameData`.
 
+ReStock, KSPCommunityFixes, Firefly and the other supported mods are installed separately. KOE checks the interfaces and resources each integration uses and falls back to the original path when a check fails. Some Retooled features require a reviewed build of the game or the dependency.
+
 ### Potato Mode
 
 Open `GameData/KerbalOverEngineering/KoePotatoLaunch.exe` directly, select a profile and click **Launch KSP**. The next launch remembers your choice. You can also change the profile in the KOE menu at the Space Center and select **Save & Restart**.
@@ -58,11 +66,19 @@ Open `GameData/KerbalOverEngineering/KoePotatoLaunch.exe` directly, select a pro
 
 Potato Mode uses stock KSP 1.12.5.3190 on Windows with Direct3D 11. The first launch builds a profile cache from your local game files. Saves, ships and player preferences are shared with the regular installation. Potato graphics limits apply within the chosen profile. The launcher preserves the installed game's icon.
 
-The release targets Windows x64 and was checked with KSP **1.12.5.3190** and KSP1Retooled **RC41 (1.13.0.11103-pre)** on Direct3D 11. ReStock, KSPCommunityFixes, Firefly and the other supported mods are installed separately. KOE checks the interfaces and resources each integration uses and falls back to the original path when a check fails. Some Retooled features require a reviewed build of the game or the dependency.
+### Screenshots
+
+<img src="docs/screenshots/0.18.0/launcher.png" alt="The released KOE launcher showing Potato Mode set to Off with the Launch KSP button">
+
+*The 0.18.0 launcher on a clean installation.*
+
+<img src="docs/screenshots/0.18.0/legendary-kerbin-orbit.png" alt="The 345-part test craft orbiting Kerbin in Legendary Potato Mode at 1280 by 720" width="720">
+
+*Kerbin orbit during Legendary Potato validation at 1280 × 720.*
 
 ## What is optimized?
 
-| Area | Examples in 0.17.3 |
+| Area | Examples |
 | --- | --- |
 | **Stock physics, parts and resources** | Reduces repeated drag, lift and thermal work, speeds up resource and delta-v lookups, and simplifies part and module access |
 | **Stock loading, memory and terrain** | Optimizes supported DDS, PNG and DLC loading paths, reuses terrain and map data, and releases unused resources at scene changes |
@@ -77,6 +93,18 @@ The release targets Windows x64 and was checked with KSP **1.12.5.3190** and KSP
 The menu groups features by the base game or the mod they affect. Browse [the settings categories](src/settings-and-integrations/OptionsWindow.cs) and [component sources](src/README.md).
 
 ## Measured performance
+
+### 0.18.0 Potato Mode
+
+The chart above compares startup, a powered flight with 345 airborne parts, and 17 orbital visits in stock KSP 1.12.5 at 1280 × 720 with Direct3D 11. RAM is the peak process working set. VRAM uses the higher of the dedicated process counter and WDDM local usage. FPS is the median during powered flight.
+
+| Profile | Peak RAM | Peak VRAM | Median flight FPS |
+| --- | ---: | ---: | ---: |
+| Rare | 1,684.13 MiB | 503.36 MiB | 74.14 |
+| Epic | 1,175.60 MiB | 219.00 MiB | 74.17 |
+| Legendary | 1,005.49 MiB | 128.27 MiB | 74.07 |
+
+[Full-size benchmark chart](docs/benchmarks/0.18.0/potato-mode-metrics.png)
 
 ### 0.17.4 Retooled payload
 
