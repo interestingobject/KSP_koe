@@ -59,7 +59,28 @@ namespace Soe.Menu
         internal static readonly string DataDirectory = Path.Combine(
             Path.GetDirectoryName(Path.GetDirectoryName(typeof(StartupOptions).Assembly.Location)), "PluginData");
         private static string ConfigFile { get { return Path.Combine(DataDirectory, "options.cfg"); } }
-        private static readonly Dictionary<string, bool> Running = Read();
+        internal static string OptionsPath => ConfigFile;
+        private static readonly OptimizationSettings RunningProfile = ReadProfile();
+        private static readonly Dictionary<string, bool> Running = RunningProfile.Values;
+#if !KOE_RETOOLED
+        public static PotatoProfile ConfiguredPotatoProfile { get { return RunningProfile.Potato; } }
+        // Previously distributed Potato modules use the Epic profile as their admission flag.
+        public static PotatoProfile ActivePotatoProfile
+        {
+            get
+            {
+                var profile = ConfiguredPotatoProfile;
+                return profile == PotatoProfile.V128R1024 ? PotatoProfile.V256R1024 : profile;
+            }
+        }
+        public static bool PotatoModeEnabled { get { return ActivePotatoProfile != PotatoProfile.Off; } }
+        public static bool PotatoTightBudget { get { return UsesTightPotatoBudget(ActivePotatoProfile); } }
+        public static bool UsesTightPotatoBudget(PotatoProfile profile)
+        {
+            return profile == PotatoProfile.V256R1024 || profile == PotatoProfile.V128R1024;
+        }
+        public static event Action<PotatoProfile> PotatoBootProfileChanged;
+#endif
 
         public static bool CommunityInstalled
         {
@@ -177,6 +198,10 @@ namespace Soe.Menu
         public static bool Enabled(string key)
         {
             if (key == "texture-route") key = CommunityInstalled ? "community-textures" : "loading";
+#if !KOE_RETOOLED
+            if (PotatoModeEnabled &&
+                (key == "loading" || key == "terrain" || key == "community-textures")) return true;
+#endif
             return Running[key];
         }
 
@@ -270,14 +295,47 @@ namespace Soe.Menu
 
         internal static void Save(OptimizationSettings profile)
         {
+#if !KOE_RETOOLED
+            SaveCore(profile, profile.Potato);
+        }
+
+        internal static void SaveForLauncher(OptimizationSettings profile)
+        {
+            SaveCore(profile, PotatoProfile.Off);
+        }
+
+        private static void SaveCore(OptimizationSettings profile, PotatoProfile nextBoot)
+        {
+#endif
             var temporary = ConfigFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+#if !KOE_RETOOLED
+            var previousBoot = ReadProfile().Potato;
+            bool bootChanged = false;
+#endif
             try
             {
                 string[] existing = File.Exists(ConfigFile) ? File.ReadAllLines(ConfigFile) : new string[0];
                 File.WriteAllLines(temporary, profile.SaveLines(existing));
+#if !KOE_RETOOLED
+                if (previousBoot != nextBoot && PotatoBootProfileChanged != null)
+                {
+                    PotatoBootProfileChanged(nextBoot);
+                    bootChanged = true;
+                }
+#endif
                 if (File.Exists(ConfigFile)) File.Replace(temporary, ConfigFile, null);
                 else File.Move(temporary, ConfigFile);
+#if !KOE_RETOOLED
+                PotatoLauncherSettings.SyncKoeSettings(ConfigFile);
+#endif
             }
+#if !KOE_RETOOLED
+            catch
+            {
+                if (bootChanged) PotatoBootProfileChanged?.Invoke(previousBoot);
+                throw;
+            }
+#endif
             finally
             {
                 if (File.Exists(temporary)) File.Delete(temporary);
