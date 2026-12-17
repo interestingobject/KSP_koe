@@ -9,7 +9,20 @@ namespace Koe.Distribution
     {
         const string Index = "files.tsv";
         const string Options = "PluginData/options.cfg";
+        const string StockTextureCatalog = "PluginData/stock-render-texture-catalog.tsv";
+        const string PotatoTextureCatalog = "PluginData/Potato/stock-render-texture-catalog.tsv";
+        static readonly HashSet<string> ExternalModPlugins = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "KOE.BurstPqsStartupGuard", "KOE.CloudMainMenuResidency", "KOE.EveCloudNormalMapResidency",
+            "KOE.EveMappedSdfUpload", "KOE.EveParticleCameraLifetime", "KOE.EveParticleHolderLifetime",
+            "KOE.EveParticleMeshUpload", "KOE.FarWorkerLifetime", "KOE.FireflyPartialUnloadLifetime",
+            "KOE.KerbalEngineerLifetime", "KOE.KerbalEngineerSettingsLifetime", "KOE.PlanetRingMemory",
+            "KOE.ScattererMappedAtlasUpload", "KOE.ScattererNativeMotionMode", "KOE.ScattererEvaPortrait",
+            "KOE.ScattererSunflareReloadLifetime", "KOE.ShineFixInteriorLifetime", "SoeFarTextureAdmission",
+            "StockOverEngineering.FarVoxelPool", "StockOverEngineering.Firefly",
+        };
         public readonly List<string> Plugins = new List<string>();
+        public bool PotatoBudget { get; private set; }
 
         sealed class Entry
         {
@@ -19,41 +32,99 @@ namespace Koe.Distribution
 
         public static RuntimeFiles Open(string mod, string game, string lane)
         {
-            string source = Path.Combine(mod, "PluginData", "Runtimes", lane);
+            bool stock = lane == "1.12.5";
+            string runtimes = Path.Combine(mod, "PluginData", "Runtimes");
+            string source = Path.Combine(runtimes, lane);
+            string laneRoot = Path.Combine(Path.GetFullPath(game), "KOE-cache", stock ? "stock" : "retooled");
+            string active = Path.Combine(laneRoot, "active.txt");
+            string epicSource = Path.Combine(runtimes, "1.12.5-Epic");
+            string legendarySource = Path.Combine(runtimes, "1.12.5-Legendary");
+            bool hasProfileRuntimes = stock && File.Exists(Path.Combine(epicSource, Index));
+            if (hasProfileRuntimes)
+            {
+                string profile = ReadPotatoMode(FindOptionsSource(mod, laneRoot, active));
+                if (profile == "V128R1024" && File.Exists(Path.Combine(legendarySource, Index)))
+                    source = legendarySource;
+                else if (UsesTightPotatoBudget(profile))
+                    source = epicSource;
+            }
+
             string index = Path.Combine(source, Index);
             string digest = Checksum(index);
-            string laneRoot = Path.Combine(Path.GetFullPath(game), "KOE-cache", lane == "1.12.5" ? "stock" : "retooled");
             string target = Path.Combine(laneRoot, digest.Substring(0, 16));
-            string active = Path.Combine(laneRoot, "active.txt");
+            bool switching = !File.Exists(active) || File.ReadAllText(active).Trim() != digest;
             var entries = ReadIndex(index, target);
             if (!Directory.Exists(target))
                 Install(source, mod, laneRoot, target, active, index, entries);
 
             string cachedIndex = Path.Combine(target, Index);
             bool repairIndex = !Matches(cachedIndex, digest);
-            bool stock = lane == "1.12.5";
-            if (repairIndex && !File.Exists(Inside(target, Options)))
+            if ((hasProfileRuntimes && switching) || (repairIndex && !File.Exists(Inside(target, Options))))
                 CarryOptions(mod, laneRoot, target, active);
-            var files = new RuntimeFiles();
+            string potatoMode = stock ? ReadPotatoMode(Inside(target, Options)) : "";
+            bool potatoBudget = potatoMode == "V512R2048" || UsesTightPotatoBudget(potatoMode);
+            bool epicStock = UsesTightPotatoBudget(potatoMode) && IsStockGameData(game);
+            var files = new RuntimeFiles { PotatoBudget = potatoBudget };
             foreach (var entry in entries)
             {
                 bool plugin = entry.Relative.StartsWith("Plugins/", StringComparison.Ordinal) &&
                     entry.Relative.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
                 bool verify = !string.Equals(entry.Relative, Options, StringComparison.OrdinalIgnoreCase) &&
-                    (repairIndex || plugin || (stock && IsStockAsset(entry.Relative)));
+                    (repairIndex || plugin || (stock && IsStockAsset(entry.Relative)) ||
+                     (potatoBudget && entry.Relative == PotatoTextureCatalog));
                 string path = Inside(target, entry.Relative);
                 if (verify ? !Matches(path, entry.Digest) : !File.Exists(path))
                     CopyVerified(Inside(source, entry.Relative + ".koefile"), path, entry.Digest);
-                if (plugin) files.Plugins.Add(path);
+                // Potato profiles disable shadow rendering. Avoid starting the shadow batcher's extra D3D11 device.
+                if (plugin && !(potatoBudget &&
+                    entry.Relative == "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll") &&
+                    !(epicStock && ExternalModPlugins.Contains(Path.GetFileNameWithoutExtension(entry.Relative))))
+                    files.Plugins.Add(path);
             }
             if (repairIndex) CopyVerified(index, cachedIndex, digest);
-            ShareStockAssets(mod, target, stock ? entries : null);
-            if (!File.Exists(active) || File.ReadAllText(active) != digest)
+            ShareStockAssets(mod, target, stock ? entries : null, potatoBudget);
+            if (switching)
                 WriteAtomically(active, temporary => File.WriteAllText(temporary, digest));
             return files;
         }
 
-        static void ShareStockAssets(string mod, string target, List<Entry> entries)
+        static bool UsesTightPotatoBudget(string mode)
+        {
+            return mode == "V256R1024" || mode == "V128R1024";
+        }
+
+        static string ReadPotatoMode(string options)
+        {
+            if (!File.Exists(options)) return "";
+            string value = "";
+            foreach (string line in File.ReadLines(options))
+            {
+                int delimiter = line.IndexOf('=');
+                if (delimiter > 0 && line.Substring(0, delimiter).Trim() == "potato-mode")
+                    value = line.Substring(delimiter + 1).Trim();
+            }
+            return value;
+        }
+
+        static bool IsStockGameData(string game)
+        {
+            string path = Path.Combine(game, "GameData");
+            foreach (string directory in Directory.EnumerateDirectories(path))
+            {
+                string name = Path.GetFileName(directory);
+                if (name != "Squad" && name != "KerbalOverEngineering" && name != "000_Harmony")
+                    return false;
+            }
+            foreach (string file in Directory.EnumerateFiles(path))
+            {
+                string extension = Path.GetExtension(file);
+                if (extension.Equals(".cfg", StringComparison.OrdinalIgnoreCase) ||
+                    extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return true;
+        }
+
+        static void ShareStockAssets(string mod, string target, List<Entry> entries, bool potatoBudget)
         {
             string marker = Path.Combine(mod, "PluginData", "stock-runtime-assets.tsv");
             List<Entry> previousEntries;
@@ -73,12 +144,20 @@ namespace Koe.Distribution
 
             var tracked = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
             foreach (var previous in previousEntries) tracked.Add(previous.Relative, previous);
+            Entry potatoCatalog = potatoBudget ? entries.Find(entry => entry.Relative == PotatoTextureCatalog) : null;
             bool changed = false;
             try
             {
-                foreach (var entry in entries)
+                foreach (var packaged in entries)
                 {
+                    var entry = packaged;
                     if (!IsStockAsset(entry.Relative)) continue;
+                    string source = entry.Relative;
+                    if (entry.Relative == StockTextureCatalog && potatoCatalog != null)
+                    {
+                        source = potatoCatalog.Relative;
+                        entry = new Entry { Relative = entry.Relative, Digest = potatoCatalog.Digest };
+                    }
                     string path = Inside(mod, entry.Relative);
                     Entry previous;
                     bool owned = tracked.TryGetValue(entry.Relative, out previous) && previous.Digest == entry.Digest;
@@ -87,7 +166,7 @@ namespace Koe.Distribution
                     if (!Matches(path, entry.Digest))
                     {
                         if (preserve) continue;
-                        CopyVerified(Inside(target, entry.Relative), path, entry.Digest);
+                        CopyVerified(Inside(target, source), path, entry.Digest);
                     }
                     if (owned) continue;
                     tracked[entry.Relative] = entry;
@@ -118,7 +197,7 @@ namespace Koe.Distribution
             switch (path)
             {
                 case "PluginData/SoeTextureCacheD3D11.dll":
-                case "PluginData/stock-render-texture-catalog.tsv":
+                case StockTextureCatalog:
                 case "PluginData/stock-worker-texture-catalog.tsv":
                 case "PluginData/stock-unobserved-texture-catalog.tsv":
                 case "PluginData/stock-mip-lineage.tsv":
@@ -201,22 +280,26 @@ namespace Koe.Distribution
             }
         }
 
-        static void CarryOptions(string mod, string laneRoot, string staging, string active)
+        static string FindOptionsSource(string mod, string laneRoot, string active)
         {
-            string source = Path.Combine(mod, Options);
             if (File.Exists(active))
             {
                 string previous = File.ReadAllText(active).Trim();
                 if (IsDigest(previous))
                 {
                     string previousOptions = Path.Combine(laneRoot, previous.Substring(0, 16), Options);
-                    if (File.Exists(previousOptions)) source = previousOptions;
+                    if (File.Exists(previousOptions)) return previousOptions;
                 }
             }
+            return Path.Combine(mod, Options);
+        }
+
+        static void CarryOptions(string mod, string laneRoot, string staging, string active)
+        {
+            string source = FindOptionsSource(mod, laneRoot, active);
             if (!File.Exists(source)) return;
             string target = Path.Combine(staging, Options);
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            File.Copy(source, target, true);
+            WriteAtomically(target, temporary => File.Copy(source, temporary));
         }
 
         static string Inside(string root, string relative)
