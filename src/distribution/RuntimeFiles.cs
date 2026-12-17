@@ -32,24 +32,38 @@ namespace Koe.Distribution
 
         public static RuntimeFiles Open(string mod, string game, string lane)
         {
-            string source = Path.Combine(mod, "PluginData", "Runtimes", lane);
+            bool stock = lane == "1.12.5";
+            string runtimes = Path.Combine(mod, "PluginData", "Runtimes");
+            string source = Path.Combine(runtimes, lane);
+            string laneRoot = Path.Combine(Path.GetFullPath(game), "KOE-cache", stock ? "stock" : "retooled");
+            string active = Path.Combine(laneRoot, "active.txt");
+            string epicSource = Path.Combine(runtimes, "1.12.5-Epic");
+            string legendarySource = Path.Combine(runtimes, "1.12.5-Legendary");
+            bool hasProfileRuntimes = stock && File.Exists(Path.Combine(epicSource, Index));
+            if (hasProfileRuntimes)
+            {
+                string profile = ReadPotatoMode(FindOptionsSource(mod, laneRoot, active));
+                if (profile == "V128R1024" && File.Exists(Path.Combine(legendarySource, Index)))
+                    source = legendarySource;
+                else if (UsesTightPotatoBudget(profile))
+                    source = epicSource;
+            }
+
             string index = Path.Combine(source, Index);
             string digest = Checksum(index);
-            string laneRoot = Path.Combine(Path.GetFullPath(game), "KOE-cache", lane == "1.12.5" ? "stock" : "retooled");
             string target = Path.Combine(laneRoot, digest.Substring(0, 16));
-            string active = Path.Combine(laneRoot, "active.txt");
+            bool switching = !File.Exists(active) || File.ReadAllText(active).Trim() != digest;
             var entries = ReadIndex(index, target);
             if (!Directory.Exists(target))
                 Install(source, mod, laneRoot, target, active, index, entries);
 
             string cachedIndex = Path.Combine(target, Index);
             bool repairIndex = !Matches(cachedIndex, digest);
-            bool stock = lane == "1.12.5";
-            if (repairIndex && !File.Exists(Inside(target, Options)))
+            if ((hasProfileRuntimes && switching) || (repairIndex && !File.Exists(Inside(target, Options))))
                 CarryOptions(mod, laneRoot, target, active);
             string potatoMode = stock ? ReadPotatoMode(Inside(target, Options)) : "";
-            bool potatoBudget = potatoMode == "V512R2048" || potatoMode == "V256R1024";
-            bool epicStock = potatoMode == "V256R1024" && IsStockGameData(game);
+            bool potatoBudget = potatoMode == "V512R2048" || UsesTightPotatoBudget(potatoMode);
+            bool epicStock = UsesTightPotatoBudget(potatoMode) && IsStockGameData(game);
             var files = new RuntimeFiles { PotatoBudget = potatoBudget };
             foreach (var entry in entries)
             {
@@ -69,9 +83,14 @@ namespace Koe.Distribution
             }
             if (repairIndex) CopyVerified(index, cachedIndex, digest);
             ShareStockAssets(mod, target, stock ? entries : null, potatoBudget);
-            if (!File.Exists(active) || File.ReadAllText(active) != digest)
+            if (switching)
                 WriteAtomically(active, temporary => File.WriteAllText(temporary, digest));
             return files;
+        }
+
+        static bool UsesTightPotatoBudget(string mode)
+        {
+            return mode == "V256R1024" || mode == "V128R1024";
         }
 
         static string ReadPotatoMode(string options)
@@ -261,22 +280,26 @@ namespace Koe.Distribution
             }
         }
 
-        static void CarryOptions(string mod, string laneRoot, string staging, string active)
+        static string FindOptionsSource(string mod, string laneRoot, string active)
         {
-            string source = Path.Combine(mod, Options);
             if (File.Exists(active))
             {
                 string previous = File.ReadAllText(active).Trim();
                 if (IsDigest(previous))
                 {
                     string previousOptions = Path.Combine(laneRoot, previous.Substring(0, 16), Options);
-                    if (File.Exists(previousOptions)) source = previousOptions;
+                    if (File.Exists(previousOptions)) return previousOptions;
                 }
             }
+            return Path.Combine(mod, Options);
+        }
+
+        static void CarryOptions(string mod, string laneRoot, string staging, string active)
+        {
+            string source = FindOptionsSource(mod, laneRoot, active);
             if (!File.Exists(source)) return;
             string target = Path.Combine(staging, Options);
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            File.Copy(source, target, true);
+            WriteAtomically(target, temporary => File.Copy(source, temporary));
         }
 
         static string Inside(string root, string relative)

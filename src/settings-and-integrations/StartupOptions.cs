@@ -59,11 +59,26 @@ namespace Soe.Menu
         internal static readonly string DataDirectory = Path.Combine(
             Path.GetDirectoryName(Path.GetDirectoryName(typeof(StartupOptions).Assembly.Location)), "PluginData");
         private static string ConfigFile { get { return Path.Combine(DataDirectory, "options.cfg"); } }
+        internal static string OptionsPath => ConfigFile;
         private static readonly OptimizationSettings RunningProfile = ReadProfile();
         private static readonly Dictionary<string, bool> Running = RunningProfile.Values;
 #if !KOE_RETOOLED
-        public static PotatoProfile ActivePotatoProfile { get { return RunningProfile.Potato; } }
+        public static PotatoProfile ConfiguredPotatoProfile { get { return RunningProfile.Potato; } }
+        // Previously distributed Potato modules use the Epic profile as their admission flag.
+        public static PotatoProfile ActivePotatoProfile
+        {
+            get
+            {
+                var profile = ConfiguredPotatoProfile;
+                return profile == PotatoProfile.V128R1024 ? PotatoProfile.V256R1024 : profile;
+            }
+        }
         public static bool PotatoModeEnabled { get { return ActivePotatoProfile != PotatoProfile.Off; } }
+        public static bool PotatoTightBudget { get { return UsesTightPotatoBudget(ActivePotatoProfile); } }
+        public static bool UsesTightPotatoBudget(PotatoProfile profile)
+        {
+            return profile == PotatoProfile.V256R1024 || profile == PotatoProfile.V128R1024;
+        }
         public static event Action<PotatoProfile> PotatoBootProfileChanged;
 #endif
 
@@ -280,10 +295,21 @@ namespace Soe.Menu
 
         internal static void Save(OptimizationSettings profile)
         {
+#if !KOE_RETOOLED
+            SaveCore(profile, profile.Potato);
+        }
+
+        internal static void SaveForLauncher(OptimizationSettings profile)
+        {
+            SaveCore(profile, PotatoProfile.Off);
+        }
+
+        private static void SaveCore(OptimizationSettings profile, PotatoProfile nextBoot)
+        {
+#endif
             var temporary = ConfigFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
 #if !KOE_RETOOLED
             var previousBoot = ReadProfile().Potato;
-            var nextBoot = profile.Potato;
             bool bootChanged = false;
 #endif
             try
@@ -299,6 +325,9 @@ namespace Soe.Menu
 #endif
                 if (File.Exists(ConfigFile)) File.Replace(temporary, ConfigFile, null);
                 else File.Move(temporary, ConfigFile);
+#if !KOE_RETOOLED
+                PotatoLauncherSettings.SyncKoeSettings(ConfigFile);
+#endif
             }
 #if !KOE_RETOOLED
             catch

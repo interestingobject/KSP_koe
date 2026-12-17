@@ -41,7 +41,7 @@ try {
         'CloudRenderTextureBacking','CloudAlphaNames','CloudTargetLifetime','CloudCurveBake','CloudDensityCurveLength',
         'ScattererMotionMatrices','ScattererMotionKernel','StockPqsTangentNormals','PqsVoronoiOrdered',
         'StockPqsVoronoiCrater','OptionalInteriorPatches','CameraToolsToolbar','PlanetShineLighting',
-        'EveCurveKernel','FarForceAtoms','PotatoAudioBacking')
+        'EveCurveKernel','FarForceAtoms','PotatoAudioBacking','PotatoLauncherSettings')
     $sources=$names | ForEach-Object {"src/settings-and-integrations/$_.cs"}
     $ui=Get-ChildItem -LiteralPath $managed -File -Filter 'UnityEngine.*Module.dll' |
         Where-Object Name -ne 'UnityEngine.CoreModule.dll' | ForEach-Object {"/r:$($_.FullName)"}

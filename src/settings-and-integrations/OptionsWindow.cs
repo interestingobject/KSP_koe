@@ -195,7 +195,7 @@ namespace Soe.Menu
                 wellGlass = MakeGlass(Inset, Inset, 4);
                 scrollTrack = ReadTexture("ScrollbarTrack.png");
                 scrollThumb = ReadTexture("ScrollbarThumb.png");
-                artwork = ReadTexture("MenuArtwork.png", mipmaps: true);
+                artwork = ReadTexture("MenuArtwork.png");
             }
             catch (Exception error)
             {
@@ -209,16 +209,16 @@ namespace Soe.Menu
             if (ApplicationLauncher.Ready) AddButton();
         }
 
-        private static Texture2D ReadTexture(string filename, bool mipmaps = false)
+        private static Texture2D ReadTexture(string filename)
         {
             byte[] pixels = File.ReadAllBytes(Path.Combine(StartupOptions.DataDirectory, filename));
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, mipmaps);
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             if (!ImageConversion.LoadImage(texture, pixels, true))
             {
                 Destroy(texture);
                 throw new InvalidDataException("Could not decode " + filename);
             }
-            texture.filterMode = mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear;
+            texture.filterMode = FilterMode.Bilinear;
             texture.wrapMode = TextureWrapMode.Clamp;
             return texture;
         }
@@ -727,25 +727,22 @@ namespace Soe.Menu
             var region = new ListRegion(new Rect(rect.x + 6, rect.y + 29, rect.width - 12, rect.height - 35));
             const float row = 46;
             float width = region.Begin(ref optionScroll, 4 * row);
-            DrawPotatoProfile(0, width, row, PotatoProfile.Off, "Off", true);
-            DrawPotatoProfile(1, width, row, PotatoProfile.V512R2048, "RARE POTATO  512 MiB / 2048 MiB", true);
-            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "EPIC POTATO  256 MiB / 1024 MiB", false);
-            DrawPotatoProfile(3, width, row, PotatoProfile.V128R512, "LEGENDARY POTATO  128 MiB / 512 MiB", false);
+            DrawPotatoProfile(0, width, row, PotatoProfile.Off, "Off");
+            DrawPotatoProfile(1, width, row, PotatoProfile.V512R2048, "RARE POTATO  512 MiB / 2048 MiB");
+            DrawPotatoProfile(2, width, row, PotatoProfile.V256R1024, "EPIC POTATO  256 MiB / 1536 MiB");
+            DrawPotatoProfile(3, width, row, PotatoProfile.V128R1024, "LEGENDARY POTATO  128 MiB / 1024 MiB");
             region.End(ref optionScroll, 4 * row);
         }
 
-        private void DrawPotatoProfile(int index, float width, float height, PotatoProfile target, string title, bool available)
+        private void DrawPotatoProfile(int index, float width, float height, PotatoProfile target, string title)
         {
-            bool wasEnabled = GUI.enabled;
-            GUI.enabled = wasEnabled && available;
             if (ListButton(new Rect(0, index * height, width, height - 4),
-                available ? title : title + " (pending)", profile.Potato == target, -1) && profile.Potato != target)
+                title, profile.Potato == target, -1) && profile.Potato != target)
             {
                 profile.Potato = target;
                 dirty = true;
                 status = "";
             }
-            GUI.enabled = wasEnabled;
         }
 #endif
 
@@ -1009,7 +1006,13 @@ namespace Soe.Menu
 
         private void DrawFooter(Rect rect)
         {
-            const float saveWidth = 98;
+            bool restart = false;
+#if !KOE_RETOOLED
+            restart = section == Section.Potato && HighLogic.LoadedScene == GameScenes.SPACECENTER &&
+                (profile.Potato != PotatoProfile.Off ||
+                    !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT")));
+#endif
+            float saveWidth = restart ? 148 : 98;
             var saveButton = new Rect(rect.xMax - saveWidth, rect.y + 8, saveWidth, 33);
             float noticeWidth = saveButton.x - rect.x - 22;
             GUI.Label(new Rect(rect.x + 11, rect.y + (status.Length == 0 ? 13 : 2), noticeWidth, 23),
@@ -1017,17 +1020,58 @@ namespace Soe.Menu
             if (status.Length != 0)
                 GUI.Label(new Rect(rect.x + 11, rect.y + 23, noticeWidth, 22), status, caption);
             bool wasEnabled = GUI.enabled;
-            GUI.enabled = dirty;
-            if (GUI.Button(saveButton, "Save", action))
-                Save();
+            GUI.enabled = wasEnabled && (dirty || restart);
+            if (GUI.Button(saveButton, restart ? "Save & Restart" : "Save", action))
+            {
+                Save(restart);
+#if !KOE_RETOOLED
+                if (restart && !dirty) RestartWithPotatoLauncher();
+#endif
+            }
             GUI.enabled = wasEnabled;
         }
 
-        private void Save()
+#if !KOE_RETOOLED
+        private void RestartWithPotatoLauncher()
         {
             try
             {
+                string original = Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT");
+                if (string.IsNullOrEmpty(original)) original = KSPUtil.ApplicationRootPath;
+                string launcher = Path.Combine(original,
+                    "GameData", "KerbalOverEngineering", "KoePotatoLaunch.exe");
+                using (var current = System.Diagnostics.Process.GetCurrentProcess())
+                {
+                    string arguments = "\"" + Path.GetFullPath(original).TrimEnd(Path.DirectorySeparatorChar) +
+                        "\" " + profile.Potato + " \"" + StartupOptions.OptionsPath + "\" " + current.Id;
+                    var start = new System.Diagnostics.ProcessStartInfo(launcher, arguments)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    using (var process = System.Diagnostics.Process.Start(start))
+                        if (process == null) throw new InvalidOperationException("The Potato launcher did not start.");
+                }
+                Application.Quit();
+            }
+            catch (Exception error)
+            {
+                status = "Could not restart KSP.";
+                Debug.LogError("[KOE Potato Mode] " + error.GetBaseException().Message);
+            }
+        }
+#endif
+
+        private void Save(bool restart = false)
+        {
+            try
+            {
+#if !KOE_RETOOLED
+                if (restart) StartupOptions.SaveForLauncher(profile);
+                else StartupOptions.Save(profile);
+#else
                 StartupOptions.Save(profile);
+#endif
                 dirty = false;
                 status = "Saved.";
             }
