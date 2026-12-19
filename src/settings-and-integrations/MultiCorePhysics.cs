@@ -6,7 +6,6 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Threading;
-using System.Threading.Tasks;
 using HarmonyLib;
 using UnityEngine;
 #endif
@@ -36,7 +35,11 @@ namespace Soe.Menu
 
         private void OnDestroy()
         {
-            if (subscribed) GameEvents.onGameSceneLoadRequested.Remove(SceneRequested);
+            if (subscribed)
+            {
+                GameEvents.onGameSceneLoadRequested.Remove(SceneRequested);
+                MultiCorePhysics.DisposeBatch();
+            }
         }
     }
 #endif
@@ -55,10 +58,10 @@ namespace Soe.Menu
         };
         private static readonly Guid StockBuild = new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba");
         private static readonly Guid FlightPassesBuild = new Guid("4b979d27-f28a-4a82-a8a4-ae4bb1010533");
-        private static readonly ParallelOptions Parallelism = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = Math.Min(3, Environment.ProcessorCount)
-        };
+        private static PhysicsWorkerPool workers;
+        private static Vector3d batchAxis;
+        private static object batchPlane;
+        private static readonly Action<int, int> CalculateBatch = CalculateRange;
 
         private delegate Envelope Project(ref Matrix4x4 matrix, Vector3 center, Vector3 size, Vector3d axis, object plane);
         private delegate Vector3d WorldAnchor(ref Matrix4x4 matrix, Vector3 center);
@@ -154,14 +157,25 @@ namespace Soe.Menu
 
         internal static void ReleaseBuffers(GameScenes destination)
         {
-            inputs = new Snapshot[0];
-            results = new Result[0];
+            DisposeBatch();
             processed = false;
             if (destination == GameScenes.FLIGHT && !OwnsOcclusion(FindFlightPasses()))
             {
                 failure = "Flight patch ownership changed. The experiment is using the serial path.";
                 Debug.LogWarning("[KOE Physics] " + failure);
             }
+        }
+
+        internal static void DisposeBatch()
+        {
+            if (workers != null)
+            {
+                workers.Dispose();
+                workers = null;
+            }
+            inputs = new Snapshot[0];
+            results = new Result[0];
+            batchPlane = null;
         }
 
         private static Assembly FindFlightPasses()
@@ -204,17 +218,26 @@ namespace Soe.Menu
                     };
                 }
 
-                int lanes = Parallelism.MaxDegreeOfParallelism;
-                Parallel.For(0, lanes, Parallelism, lane =>
+                int lanes = PhysicsWorkerPool.SelectLaneCount(count, Environment.ProcessorCount);
+                batchAxis = __2;
+                batchPlane = plane;
+                try
                 {
-                    int begin = count * lane / lanes;
-                    int end = count * (lane + 1) / lanes;
-                    for (int i = begin; i < end; ++i)
-                        results[i] = Calculate(inputs[i], __2, plane);
-                });
+                    if (lanes == 1) CalculateRange(0, count);
+                    else
+                    {
+                        if (workers == null) workers = new PhysicsWorkerPool();
+                        workers.Run(count, lanes, CalculateBatch);
+                    }
+                }
+                finally
+                {
+                    batchPlane = null;
+                }
             }
             catch (Exception error)
             {
+                DisposeBatch();
                 failure = "The heat shielding experiment reverted to the serial path. See KSP.log.";
                 Debug.LogWarning("[KOE Physics] Returning to serial heat shielding: " + error.GetBaseException());
                 return true;
@@ -251,6 +274,12 @@ namespace Soe.Menu
                 Debug.Log("[KOE Physics] Parallel heat shielding completed for " + count + " parts.");
             }
             return false;
+        }
+
+        private static void CalculateRange(int begin, int end)
+        {
+            for (int i = begin; i < end; ++i)
+                results[i] = Calculate(inputs[i], batchAxis, batchPlane);
         }
 
         private static Result Calculate(Snapshot input, Vector3d axis, object plane)
