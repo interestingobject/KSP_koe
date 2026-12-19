@@ -36,7 +36,7 @@ try {
     dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /define:KOE_POTATO_MODE,POTATO_PQS "/out:$build/SOE.KoeCandidate.Stock.PqsNoisePreparation.dll" $core "/r:$harmony" $pqs $startup
     if ($LASTEXITCODE) { throw 'PQS compilation failed' }
 
-    $names=@('OptionsWindow','StartupOptions','OptimizationSettings','MultiCorePhysics','PhysicsWorkerPool','ParallaxStartup','FlightModCompatibility','MethodContract','FarForceKernels',
+    $names=@('OptionsWindow','StartupOptions','OptimizationSettings','MultiCorePhysics','PhysicsWorkerPool','RadiantVisibilityGraph','RadiantSpatialIndex','ParallaxStartup','FlightModCompatibility','MethodContract','FarForceKernels',
         'VisualBugfixes','DeferredSsrFix','CloudDdsMappedStream','CloudDdsUpload','CloudCompressedBacking',
         'CloudRenderTextureBacking','CloudAlphaNames','CloudTargetLifetime','CloudCurveBake','CloudDensityCurveLength',
         'ScattererMotionMatrices','ScattererMotionKernel','StockPqsTangentNormals','PqsVoronoiOrdered',

@@ -37,8 +37,9 @@ namespace Soe.Menu
         internal const string ScattererRendererValidity = "scatterer-renderer-validity";
         internal const string PqsTangentNormals = "pqs-tangent-normals";
         internal const string MultiCorePhysics = "multi-core-physics";
+        internal const string RadiantVisibilityGraph = "radiant-visibility-graph";
         internal static readonly string[] Keys = {
-            "physics", "parts", "rendering", "loading", "terrain", "portraits", "save-load", MultiCorePhysics,
+            "physics", "parts", "rendering", "loading", "terrain", "portraits", "save-load", MultiCorePhysics, RadiantVisibilityGraph,
             "community-loading", "community-textures",
             "far-aerodynamics", "far-geometry", "far-integration", "far-textures",
 #if KOE_RETOOLED
@@ -261,7 +262,7 @@ namespace Soe.Menu
         internal static OptimizationSettings ReadProfile()
         {
             var values = Keys.ToDictionary(key => key,
-                key => key != MultiCorePhysics && key != FireflyEffects && key != DeferredSsrCleanup &&
+                key => key != MultiCorePhysics && key != RadiantVisibilityGraph && key != FireflyEffects && key != DeferredSsrCleanup &&
 #if KOE_RETOOLED
                     key != "flight-shock-tangent" &&
 #endif

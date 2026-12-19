@@ -35,6 +35,8 @@ namespace Soe.Menu
         private static readonly Option[] Options = {
             new Option(Section.Experimental, 0, StartupOptions.MultiCorePhysics, "Parallel Heat Shielding",
                 "Tests parallel heat shielding on vessels with at least 160 parts. Requires the KOE flight integrator. Off by default. This experiment can add frame-time spikes."),
+            new Option(Section.Experimental, 0, StartupOptions.RadiantVisibilityGraph, "Radiant Visibility Graph",
+                "Skips geometrically impossible solar and planetary heat shielding intersections while retaining the original visibility order. Requires the KOE flight integrator. Off by default."),
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
@@ -852,6 +854,8 @@ namespace Soe.Menu
             if (!supported) detail += " " + unavailable;
             else if (entry.Key == StartupOptions.MultiCorePhysics && MultiCorePhysics.RunningStatus != null)
                 detail += " " + MultiCorePhysics.RunningStatus;
+            else if (entry.Key == StartupOptions.RadiantVisibilityGraph && RadiantVisibilityGraph.RunningStatus != null)
+                detail += " " + RadiantVisibilityGraph.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
@@ -866,7 +870,7 @@ namespace Soe.Menu
             detailScroll = GUI.BeginScrollView(viewport, detailScroll,
                 new Rect(0, 0, width, textTop + textHeight + textInset + tuningHeight), false, overflow);
             bool guiEnabled = GUI.enabled;
-            bool canToggle = supported || (entry.Key == StartupOptions.MultiCorePhysics && draft[entry.Key]);
+            bool canToggle = supported || (entry.Group == Section.Experimental && draft[entry.Key]);
             GUI.enabled = guiEnabled && canToggle;
             bool value = GUI.Toggle(new Rect(7, controlTop, width - 14, controlHeight),
                 canToggle && draft[entry.Key], new GUIContent(canToggle ? "Enabled" : "Unavailable",
@@ -910,7 +914,7 @@ namespace Soe.Menu
 
         private bool IsSupported(Option option)
         {
-            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason == null;
+            if (option.Group == Section.Experimental) return UnsupportedReason(option) == null;
 #if KOE_RETOOLED
             if (option.Group == Section.Stock) return stockOptions.Contains(option.Key);
 #endif
@@ -950,7 +954,8 @@ namespace Soe.Menu
 
         private static string UnsupportedReason(Option option)
         {
-            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason;
+            if (option.Key == StartupOptions.MultiCorePhysics) return MultiCorePhysics.UnavailableReason;
+            if (option.Key == StartupOptions.RadiantVisibilityGraph) return RadiantVisibilityGraph.UnavailableReason;
 #if KOE_RETOOLED
             switch (option.Group)
             {
