@@ -37,6 +37,8 @@ namespace Soe.Menu
                 "Tests parallel heat shielding on vessels with at least 160 parts. Requires the KOE flight integrator. Off by default. This experiment can add frame-time spikes."),
             new Option(Section.Experimental, 0, StartupOptions.RadiantVisibilityGraph, "Radiant Visibility Graph",
                 "Skips geometrically impossible solar and planetary heat shielding intersections while retaining the original visibility order. Requires the KOE flight integrator. Off by default."),
+            new Option(Section.Experimental, 0, StartupOptions.AeroPowerCache, "Drag Coefficient Cache",
+                "Reuses identical aerodynamic coefficient calculations when their numeric inputs match. Requires the KOE flight integrator. Off by default."),
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
@@ -856,6 +858,8 @@ namespace Soe.Menu
                 detail += " " + MultiCorePhysics.RunningStatus;
             else if (entry.Key == StartupOptions.RadiantVisibilityGraph && RadiantVisibilityGraph.RunningStatus != null)
                 detail += " " + RadiantVisibilityGraph.RunningStatus;
+            else if (entry.Key == StartupOptions.AeroPowerCache && AeroPowerCache.RunningStatus != null)
+                detail += " " + AeroPowerCache.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
@@ -956,6 +960,7 @@ namespace Soe.Menu
         {
             if (option.Key == StartupOptions.MultiCorePhysics) return MultiCorePhysics.UnavailableReason;
             if (option.Key == StartupOptions.RadiantVisibilityGraph) return RadiantVisibilityGraph.UnavailableReason;
+            if (option.Key == StartupOptions.AeroPowerCache) return AeroPowerCache.UnavailableReason;
 #if KOE_RETOOLED
             switch (option.Group)
             {
