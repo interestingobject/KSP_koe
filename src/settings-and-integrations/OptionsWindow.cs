@@ -26,17 +26,17 @@ namespace Soe.Menu
         private static readonly Color Accent = new Color32(205, 229, 113, 255);
         private static readonly Color Light = new Color32(236, 238, 246, 255);
         private static readonly Color Muted = new Color32(184, 196, 205, 255);
-        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Experimental, Potato }
+        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Potato }
         private static bool CloudPackAvailable { get { return StartupOptions.AssemblyInstalled("EVEManager"); } }
         private static bool FreeIvaAvailable { get { return StartupOptions.AssemblyInstalled("FreeIva"); } }
         private static bool CameraToolsAvailable { get { return StartupOptions.AssemblyInstalled("CameraTools"); } }
         private const int AtlasColumns = 4;
         private const int BugIcon = 11;
         private static readonly Option[] Options = {
-            new Option(Section.Experimental, 0, StartupOptions.MultiCorePhysics, "Parallel Heat Shielding",
-                "Tests parallel heat shielding on vessels with at least 160 parts. Requires the KOE flight integrator. Off by default. This experiment can add frame-time spikes."),
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
+            new Option(Section.Stock, 0, StartupOptions.PhysicsAcceleration, "Physics Acceleration",
+                "Accelerates stock heat shielding, aerodynamic coefficients, fuel routing and collision queries, and compatible FAR aerodynamic and voxel calculations. Enabled by default. Restart KSP to apply changes."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
                 "Speeds up part and module lookups, resource mass updates and fuel routing."),
             new Option(Section.Stock, 2, "rendering", "Rendering & Effects",
@@ -533,7 +533,7 @@ namespace Soe.Menu
             GUI.Label(new Rect(rect.x + 10, rect.y + 4, rect.width - 18, 26), SidebarName, label);
             var region = new ListRegion(new Rect(rect.x + 3, rect.y + 45, rect.width - 6, rect.height - 48));
             const float rowHeight = 40;
-            float content = rowHeight * (2 + (SectionAvailable(Section.Experimental) ? 1 : 0) +
+            float content = rowHeight * (2 +
                 (SectionAvailable(Section.Potato) ? 1 : 0) +
                 (communityAvailable ? 1 : 0) + (farAvailable ? 1 : 0) +
                 (fireflyAvailable ? 1 : 0) + (parallaxAvailable ? 1 : 0) + (waterfallAvailable ? 1 : 0) +
@@ -553,7 +553,6 @@ namespace Soe.Menu
             DrawSection(Section.FreeIva, "FREEIVA", width, rowHeight, ref y);
             DrawSection(Section.CameraTools, "CAMERATOOLS", width, rowHeight, ref y);
             DrawSection(Section.Bugfixes, "BUGFIXES", width, rowHeight, ref y);
-            DrawSection(Section.Experimental, "EXPERIMENTAL", width, rowHeight, ref y);
             region.End(ref sectionScroll, content);
         }
 
@@ -571,12 +570,6 @@ namespace Soe.Menu
             switch (entry)
             {
                 case Section.Potato: return true;
-                case Section.Experimental:
-#if KOE_RETOOLED
-                    return false;
-#else
-                    return true;
-#endif
                 case Section.Community: return communityAvailable;
                 case Section.Far: return farAvailable;
                 case Section.Firefly: return fireflyAvailable;
@@ -624,10 +617,6 @@ namespace Soe.Menu
 #else
                     description = "Applies graphics overrides and memory fixes for stock KSP 1.12.5. Save and restart.";
 #endif
-                    break;
-                case Section.Experimental:
-                    sectionName = "Experimental";
-                    description = "Optional performance experiments for the reviewed stock runtime.";
                     break;
                 case Section.FreeIva:
                     sectionName = "FreeIVA";
@@ -896,8 +885,6 @@ namespace Soe.Menu
             string unavailable = UnsupportedReason(entry);
             string detail = entry.Detail;
             if (!supported) detail += " " + unavailable;
-            else if (entry.Key == StartupOptions.MultiCorePhysics && MultiCorePhysics.RunningStatus != null)
-                detail += " " + MultiCorePhysics.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
@@ -912,7 +899,7 @@ namespace Soe.Menu
             detailScroll = GUI.BeginScrollView(viewport, detailScroll,
                 new Rect(0, 0, width, textTop + textHeight + textInset + tuningHeight), false, overflow);
             bool guiEnabled = GUI.enabled;
-            bool canToggle = supported || (entry.Key == StartupOptions.MultiCorePhysics && draft[entry.Key]);
+            bool canToggle = supported;
             GUI.enabled = guiEnabled && canToggle;
             bool value = GUI.Toggle(new Rect(7, controlTop, width - 14, controlHeight),
                 canToggle && draft[entry.Key], new GUIContent(canToggle ? "Enabled" : "Unavailable",
@@ -956,7 +943,6 @@ namespace Soe.Menu
 
         private bool IsSupported(Option option)
         {
-            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason == null;
 #if KOE_RETOOLED
             if (option.Group == Section.Stock) return stockOptions.Contains(option.Key);
 #endif
@@ -996,8 +982,8 @@ namespace Soe.Menu
 
         private static string UnsupportedReason(Option option)
         {
-            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason;
 #if KOE_RETOOLED
+            if (option.Key == StartupOptions.PhysicsAcceleration) return "Requires the reviewed stock KSP 1.12.5 physics runtime.";
             switch (option.Group)
             {
                 case Section.CloudPack:

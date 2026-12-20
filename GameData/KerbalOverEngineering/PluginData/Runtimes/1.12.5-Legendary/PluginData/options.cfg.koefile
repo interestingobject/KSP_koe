@@ -1,3 +1,4 @@
 portraits = true
 firefly-effects = true
 potato-mode = Off
+physics-acceleration = true

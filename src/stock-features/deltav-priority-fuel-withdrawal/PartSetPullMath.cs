@@ -6,11 +6,17 @@ internal static class PartSetPullMath
     internal static double ProcessPriority(Part requester, PartSet.ResourcePrioritySet resources,
         double demand, bool inlineTransfer)
     {
+        return ProcessPriority(requester, resources, demand, inlineTransfer, true);
+    }
+
+    internal static double ProcessPriority(Part requester, PartSet.ResourcePrioritySet resources,
+        double demand, bool inlineTransfer, bool simulate)
+    {
         var groups = resources.lists;
         double needed = demand;
         for (int i = groups.Count - 1; i >= 0; --i)
         {
-            var group = groups[i];
+            var group = simulate ? groups[i] : resources.lists[i];
             double contents = AddContents(group, 0.0);
             if (contents == 0.0) continue;
 
@@ -21,7 +27,7 @@ internal static class PartSetPullMath
                 for (int j = group.Count - 1; j >= 0; --j)
                 {
                     var resource = group[j];
-                    moved += Transfer(requester, resource, fraction * resource.amount, inlineTransfer);
+                    moved += Transfer(requester, resource, fraction * resource.amount, inlineTransfer, simulate);
                 }
                 double next = needed - moved;
                 if (next != needed)
@@ -36,7 +42,7 @@ internal static class PartSetPullMath
             double filled = 0.0;
             for (int j = group.Count - 1; j >= 0; --j)
             {
-                filled += Transfer(requester, group[j], 0.0 - demand, inlineTransfer);
+                filled += Transfer(requester, group[j], 0.0 - demand, inlineTransfer, simulate);
                 double next = needed - filled;
                 if (next <= requester.resourceRequestRemainingThreshold) return demand - next;
             }
@@ -52,10 +58,10 @@ internal static class PartSetPullMath
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static double Transfer(Part requester, PartResource resource, double amount, bool inlineTransfer)
+    static double Transfer(Part requester, PartResource resource, double amount, bool inlineTransfer, bool simulate)
     {
         var owner = resource.part;
-        if (inlineTransfer && amount < 0.0 && resource.info != null &&
+        if (simulate && inlineTransfer && amount < 0.0 && resource.info != null &&
             !ReferenceEquals(owner, null) && owner.GetType() == typeof(Part))
         {
             int mode = (int)resource.flowMode;
@@ -65,6 +71,6 @@ internal static class PartSetPullMath
             resource.amount = remaining;
             return taken;
         }
-        return owner.TransferResource(resource, amount, requester, true);
+        return owner.TransferResource(resource, amount, requester, simulate);
     }
 }

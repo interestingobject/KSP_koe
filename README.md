@@ -5,14 +5,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rockmeowstar/KSP_koe/releases/tag/0.18.0">Release 0.18.0</a>
+  <a href="https://github.com/rockmeowstar/KSP_koe/releases/tag/0.18.1">Release 0.18.1</a>
   <img src="docs/badges/ksp.png" height="20" alt="KSP 1.12.5">
   <img src="docs/badges/platform.png" height="20" alt="Windows x64">
   <a href="#tests-and-completed-checks"><img src="docs/badges/release-checks.png" height="20" alt="Release checks passed for a clean install and an upgrade"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.0/KerbalOverEngineering-0.18.0.zip">Download 0.18.0</a> ·
+  <a href="https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.1/KerbalOverEngineering-0.18.1.zip">Download 0.18.1</a> ·
   <a href="https://spacedock.info/mod/4787/KerbalOverengineering%20%28KOE%29">SpaceDock / CKAN</a> ·
   <a href="https://forum.kerbalspaceprogram.com/topic/232077-1125-kerbaloverengineering-koe-performance-optimization-for-ksp-and-its-mods/">Forum</a> ·
   <a href="https://github.com/rockmeowstar/KSP_koe/issues">Report an issue</a>
@@ -20,7 +20,13 @@
 
 KOE improves loading, resource use and flight performance in Kerbal Space Program, with grouped in-game options and optional integrations for popular mods.
 
-## What's new in 0.18.0
+## What's new in 0.18.1
+
+- **Physics Acceleration** groups the new stock physics and compatible FAR optimizations into a single option, enabled by default on KSP 1.12.5. Includes parallel and SIMD heat shielding, coefficient caching, fuel and collision optimizations, and FAR mesh, stress, crossflow and voxel optimizations.
+- **Potato Mode recovery** automatically falls back to a less restrictive profile after a preparation or startup failure. Modded KSP and Retooled safely use Off, and Retooled now displays the Potato Mode section.
+- **Safer startup** checks HarmonyKSP before registering runtime plugins and clears inherited Potato boot flags when switching profiles.
+
+### 0.18.0
 
 - **Potato Mode** adds three optional profiles for stock Windows KSP. Rare targets 512 MiB of VRAM, Epic targets 256 MiB, and Legendary targets 128 MiB. A clean installation starts in **Off**.
 - **Direct launch** opens KSP from the profile picker and remembers your selection. Saves and user preferences are shared with the regular installation.
@@ -47,7 +53,7 @@ One ZIP supports **KSP 1.12.5** and **KSP1Retooled 1.13 on Unity 6000.7**. KOE d
 ## Install
 
 1. Close KSP. Install [HarmonyKSP](https://github.com/KSPModdingLibs/HarmonyKSP) and [ModuleManager](https://ksp.sarbian.com/jenkins/job/ModuleManager/).
-2. Download [KerbalOverEngineering-0.18.0.zip](https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.0/KerbalOverEngineering-0.18.0.zip) and extract it into the KSP installation directory. The mod folder is `GameData/KerbalOverEngineering`.
+2. Download [KerbalOverEngineering-0.18.1.zip](https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.1/KerbalOverEngineering-0.18.1.zip) and extract it into the KSP installation directory. The mod folder is `GameData/KerbalOverEngineering`.
 3. Start KSP normally. Open the KOE toolbar menu to configure the available categories, then save and restart KSP to apply changes.
 
 **Upgrading.** Move the existing `GameData/KerbalOverEngineering` folder outside `GameData` before extracting. Copy its `PluginData/options.cfg` into the new folder to retain your settings. Also move any separate `GameData/StockOverEngineering` installation outside `GameData`.

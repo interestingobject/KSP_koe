@@ -37,8 +37,21 @@ namespace Soe.Menu
         internal const string ScattererRendererValidity = "scatterer-renderer-validity";
         internal const string PqsTangentNormals = "pqs-tangent-normals";
         internal const string MultiCorePhysics = "multi-core-physics";
+        internal const string PhysicsAcceleration = "physics-acceleration";
+        internal const string RadiantVisibilityGraph = "radiant-visibility-graph";
+        internal const string AeroPowerCache = "drag-coefficient-cache";
+        internal const string SimdHeatProjection = "simd-heat-projection";
+        internal const string ShockConvectionCache = "shock-convection-cache";
+        internal const string RealPriorityFuel = "real-priority-fuel";
+        internal const string CollisionBodyCache = "collision-body-cache";
+        internal const string FarMeshTransform = "far-mesh-transform";
+        internal const string FarStressCheck = "far-stress-check";
+        internal const string FarCrossFlow = "far-crossflow-curve";
+        internal const string FarVoxelPublication = "far-voxel-publication";
+        internal const string FarDebugVoxel = "far-debug-voxel";
+        internal const string FarVoxelEdges = "far-voxel-edge-precompute";
         internal static readonly string[] Keys = {
-            "physics", "parts", "rendering", "loading", "terrain", "portraits", "save-load", MultiCorePhysics,
+            "physics", "parts", "rendering", "loading", "terrain", "portraits", "save-load", PhysicsAcceleration,
             "community-loading", "community-textures",
             "far-aerodynamics", "far-geometry", "far-integration", "far-textures",
 #if KOE_RETOOLED
@@ -197,6 +210,15 @@ namespace Soe.Menu
 
         public static bool Enabled(string key)
         {
+            switch (key)
+            {
+                case MultiCorePhysics: case RadiantVisibilityGraph: case AeroPowerCache:
+                case SimdHeatProjection: case ShockConvectionCache: case RealPriorityFuel:
+                case CollisionBodyCache: case FarMeshTransform: case FarStressCheck:
+                case FarCrossFlow: case FarVoxelPublication: case FarDebugVoxel: case FarVoxelEdges:
+                    key = PhysicsAcceleration;
+                    break;
+            }
             if (key == "texture-route") key = CommunityInstalled ? "community-textures" : "loading";
 #if !KOE_RETOOLED
             if (PotatoModeEnabled &&
@@ -261,7 +283,7 @@ namespace Soe.Menu
         internal static OptimizationSettings ReadProfile()
         {
             var values = Keys.ToDictionary(key => key,
-                key => key != MultiCorePhysics && key != FireflyEffects && key != DeferredSsrCleanup &&
+                key => key != FireflyEffects && key != DeferredSsrCleanup &&
 #if KOE_RETOOLED
                     key != "flight-shock-tangent" &&
 #endif
