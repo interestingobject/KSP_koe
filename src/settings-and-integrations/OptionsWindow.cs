@@ -39,6 +39,14 @@ namespace Soe.Menu
                 "Skips geometrically impossible solar and planetary heat shielding intersections while retaining the original visibility order. Requires the KOE flight integrator. Off by default."),
             new Option(Section.Experimental, 0, StartupOptions.AeroPowerCache, "Drag Coefficient Cache",
                 "Reuses identical aerodynamic coefficient calculations when their numeric inputs match. Requires the KOE flight integrator. Off by default."),
+            new Option(Section.Experimental, 0, StartupOptions.SimdHeatProjection, "SIMD Heat Projection",
+                "Accelerates heat shielding geometry with SIMD. Can run alone or with Parallel Heat Shielding. Off by default."),
+            new Option(Section.Experimental, 0, StartupOptions.ShockConvectionCache, "Supersonic Convection Cache",
+                "Reuses shock cone data and accelerates convection shielding above Mach 1 while retaining heat calculations. Off by default."),
+            new Option(Section.Experimental, 0, StartupOptions.RealPriorityFuel, "Priority Fuel Withdrawal",
+                "Speeds up live priority fuel withdrawal while preserving the game's resource transfer calls and order. Off by default."),
+            new Option(Section.Experimental, 0, StartupOptions.CollisionBodyCache, "Collision Body Cache",
+                "Reuses collider body queries within each collision refresh on large vessels. Off by default."),
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
@@ -860,6 +868,14 @@ namespace Soe.Menu
                 detail += " " + RadiantVisibilityGraph.RunningStatus;
             else if (entry.Key == StartupOptions.AeroPowerCache && AeroPowerCache.RunningStatus != null)
                 detail += " " + AeroPowerCache.RunningStatus;
+            else if (entry.Key == StartupOptions.SimdHeatProjection && MultiCorePhysics.SimdRunningStatus != null)
+                detail += " " + MultiCorePhysics.SimdRunningStatus;
+            else if (entry.Key == StartupOptions.ShockConvectionCache && ShockConvectionCache.RunningStatus != null)
+                detail += " " + ShockConvectionCache.RunningStatus;
+            else if (entry.Key == StartupOptions.RealPriorityFuel && RealPriorityFuel.RunningStatus != null)
+                detail += " " + RealPriorityFuel.RunningStatus;
+            else if (entry.Key == StartupOptions.CollisionBodyCache && CollisionBodyCache.RunningStatus != null)
+                detail += " " + CollisionBodyCache.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
@@ -961,6 +977,10 @@ namespace Soe.Menu
             if (option.Key == StartupOptions.MultiCorePhysics) return MultiCorePhysics.UnavailableReason;
             if (option.Key == StartupOptions.RadiantVisibilityGraph) return RadiantVisibilityGraph.UnavailableReason;
             if (option.Key == StartupOptions.AeroPowerCache) return AeroPowerCache.UnavailableReason;
+            if (option.Key == StartupOptions.SimdHeatProjection) return MultiCorePhysics.SimdUnavailableReason;
+            if (option.Key == StartupOptions.ShockConvectionCache) return ShockConvectionCache.UnavailableReason;
+            if (option.Key == StartupOptions.RealPriorityFuel) return RealPriorityFuel.UnavailableReason;
+            if (option.Key == StartupOptions.CollisionBodyCache) return CollisionBodyCache.UnavailableReason;
 #if KOE_RETOOLED
             switch (option.Group)
             {

@@ -45,9 +45,16 @@ namespace Soe.Menu
         private const string Owner = "koe.experimental.drag-coefficient-cache";
         private const string Contract = "0463A2DBE43C2DAE06B5A2C0BC754F9D300C75C626A327E2223D681C94A9B956";
         private static string unavailable;
-        private static bool installed;
+        private static bool installed, availabilityChecked;
 
-        internal static string UnavailableReason { get { return unavailable; } }
+        internal static string UnavailableReason
+        {
+            get
+            {
+                if (!availabilityChecked) CheckTarget();
+                return unavailable;
+            }
+        }
         internal static string RunningStatus
         {
             get { return installed ? (ExactDragPowerCache.HasCache ? "Ran on this flight." : "Waiting for drag coefficients.") : null; }
@@ -62,13 +69,20 @@ namespace Soe.Menu
             return null;
         }
 
-        internal static bool Install()
+        private static MethodInfo CheckTarget()
         {
             var assembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => x.GetName().Name == "SOE.FlightPasses");
             var pipeline = assembly == null ? null : assembly.GetType("Soe.FlightPasses.FlightPipeline");
             var target = pipeline == null ? null : AccessTools.DeclaredMethod(pipeline, "SetDragCubeDrag");
             unavailable = CheckAvailability(target);
+            availabilityChecked = true;
+            return target;
+        }
+
+        internal static bool Install()
+        {
             if (!StartupOptions.Enabled(StartupOptions.AeroPowerCache)) return false;
+            var target = CheckTarget();
             if (unavailable != null)
             {
                 Debug.LogWarning("[KOE Drag Coefficients] " + unavailable);

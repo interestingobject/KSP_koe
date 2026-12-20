@@ -36,13 +36,14 @@ try {
     dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /define:KOE_POTATO_MODE,POTATO_PQS "/out:$build/SOE.KoeCandidate.Stock.PqsNoisePreparation.dll" $core "/r:$harmony" $pqs $startup
     if ($LASTEXITCODE) { throw 'PQS compilation failed' }
 
-    $names=@('OptionsWindow','StartupOptions','OptimizationSettings','MultiCorePhysics','PhysicsWorkerPool','RadiantVisibilityGraph','RadiantSpatialIndex','AeroPowerCache','ExactDragPowerCache','ParallaxStartup','FlightModCompatibility','MethodContract','FarForceKernels',
+    $names=@('OptionsWindow','StartupOptions','OptimizationSettings','MultiCorePhysics','PhysicsWorkerPool','RadiantVisibilityGraph','RadiantSpatialIndex','AeroPowerCache','ExactDragPowerCache','ShockConvectionCache','ShockConvectionMath','RealPriorityFuel','CollisionBodyCache','ParallaxStartup','FlightModCompatibility','MethodContract','FarForceKernels',
         'VisualBugfixes','DeferredSsrFix','CloudDdsMappedStream','CloudDdsUpload','CloudCompressedBacking',
         'CloudRenderTextureBacking','CloudAlphaNames','CloudTargetLifetime','CloudCurveBake','CloudDensityCurveLength',
         'ScattererMotionMatrices','ScattererMotionKernel','StockPqsTangentNormals','PqsVoronoiOrdered',
         'StockPqsVoronoiCrater','OptionalInteriorPatches','CameraToolsToolbar','PlanetShineLighting',
         'EveCurveKernel','FarForceAtoms','PotatoAudioBacking','PotatoLauncherSettings')
     $sources=$names | ForEach-Object {"src/settings-and-integrations/$_.cs"}
+    $sources += @('src/stock-features/deltav-priority-fuel-withdrawal/PartSetPullMath.cs','src/stock-features/deltav-priority-fuel-withdrawal/FuelPullMath.cs')
     $ui=Get-ChildItem -LiteralPath $managed -File -Filter 'UnityEngine.*Module.dll' |
         Where-Object Name -ne 'UnityEngine.CoreModule.dll' | ForEach-Object {"/r:$($_.FullName)"}
     dotnet $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /unsafe /langversion:7.3 /nowarn:0618 /define:SOE_CLOUD_RELEASE "/out:$build/0_SoeSettings.dll" $core $ui "/r:$harmony" "/r:$managed/UnityEngine.UI.dll" $sources
@@ -70,6 +71,8 @@ try {
     & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null
     & cl.exe /nologo /O2 /EHsc /LD src/potato/StockAssetRedirect.cpp src/potato/StockShaderCacheResidency.cpp src/potato/StockPngScale.cpp src/potato/StockDetailedTexture.cpp "/Fo$build/" /link "/out:$build/KoeStockAssetRedirect.dll" "/implib:$build/KoeStockAssetRedirect.lib" Psapi.lib Ole32.lib WindowsCodecs.lib
     if ($LASTEXITCODE) { throw 'Stock file redirection compilation failed' }
+    & cl.exe /nologo /O2 /fp:strict /MT /EHsc /LD src/settings-and-integrations/KoeHeatProjection.cpp "/Fo$build/" /link "/out:$build/KoeHeatProjection.dll.bin" "/implib:$build/KoeHeatProjection.lib"
+    if ($LASTEXITCODE) { throw 'SIMD heat projection compilation failed' }
 } finally {
     Pop-Location
 }
