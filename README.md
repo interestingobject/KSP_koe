@@ -56,7 +56,7 @@ ReStock, KSPCommunityFixes, Firefly and the other supported mods are installed s
 
 ### Potato Mode
 
-Open `GameData/KerbalOverEngineering/KoePotatoLaunch.exe` directly, select a profile and click **Launch KSP**. The next launch remembers your choice. You can also change the profile in the KOE menu at the Space Center and select **Save & Restart**.
+Open `GameData/KerbalOverEngineering/KoePotatoLaunch.exe` directly, select a profile and click **Launch KSP**. The next launcher start remembers your choice. You can also change the profile in the KOE menu at the Space Center and select **Save & Restart**.
 
 | Profile | VRAM target at 720p | RAM target |
 |---|---:|---:|
@@ -65,6 +65,8 @@ Open `GameData/KerbalOverEngineering/KoePotatoLaunch.exe` directly, select a pro
 | Legendary | 128 MiB | 1024 MiB |
 
 Potato Mode uses stock KSP 1.12.5.3190 on Windows with Direct3D 11. The first launch builds a profile cache from your local game files. Saves, ships and player preferences are shared with the regular installation. Potato graphics limits apply within the chosen profile. The launcher preserves the installed game's icon.
+
+If a Potato player cannot be prepared or exits with an error, the launcher tries the next less restrictive profile and ultimately Off. Modded installations, Retooled and ordinary KSP launches use Off. Recovery decisions are recorded in `KOE-cache/potato-recovery.log` when made by the launcher.
 
 ### Screenshots
 

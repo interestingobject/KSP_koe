@@ -15,3 +15,8 @@ Existing Retooled feature-specific compatibility checks still apply.
 
 The Retooled tiled D3D11 cache and other rendering pilots are included for
 testing. Normal launches use the portable texture residency path.
+
+Potato Mode uses `KoePotatoLaunch.exe` with the supported stock KSP runtime and
+HarmonyKSP. A failed profile falls back to the next less restrictive profile,
+ending in Off. Additional GameData mods, expansions and Retooled use Off.
+Launcher recovery decisions are recorded in `KOE-cache/potato-recovery.log`.

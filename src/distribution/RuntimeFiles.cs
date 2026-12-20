@@ -39,10 +39,32 @@ namespace Koe.Distribution
             string active = Path.Combine(laneRoot, "active.txt");
             string epicSource = Path.Combine(runtimes, "1.12.5-Epic");
             string legendarySource = Path.Combine(runtimes, "1.12.5-Legendary");
-            bool hasProfileRuntimes = stock && File.Exists(Path.Combine(epicSource, Index));
+            bool hasProfileRuntimes = stock && (File.Exists(Path.Combine(epicSource, Index)) ||
+                File.Exists(Path.Combine(legendarySource, Index)));
+            string optionsSource = FindOptionsSource(mod, laneRoot, active);
+            string requested = ReadPotatoMode(optionsSource);
+            string profile = "Off";
+            string stagedProfile = Environment.GetEnvironmentVariable("KOE_POTATO_PROFILE");
+            if (requested != "" && requested != "Off")
+            {
+                bool packaged = requested == "V512R2048" ||
+                    (requested == "V256R1024" && File.Exists(Path.Combine(epicSource, Index))) ||
+                    (requested == "V128R1024" && File.Exists(Path.Combine(legendarySource, Index)));
+                if (stock && packaged && IsStockGameData(game) && IsPreparedPlayer(game, requested))
+                    profile = requested;
+                else
+                {
+                    if (IsPreparedPlayer(game, stagedProfile))
+                        throw new InvalidOperationException("Prepared Potato player failed the runtime compatibility check.");
+                    UnityEngine.Debug.LogWarning("[KOE Potato] Unsafe or unsupported startup; resetting " + requested + " to Off.");
+                    SetPotatoMode(optionsSource, "Off");
+                    SetPotatoMode(Path.Combine(mod, Options), "Off");
+                }
+            }
+            if (IsPreparedPlayer(game, stagedProfile) && profile != stagedProfile)
+                throw new InvalidOperationException("Prepared Potato player has inconsistent startup settings.");
             if (hasProfileRuntimes)
             {
-                string profile = ReadPotatoMode(FindOptionsSource(mod, laneRoot, active));
                 if (profile == "V128R1024" && File.Exists(Path.Combine(legendarySource, Index)))
                     source = legendarySource;
                 else if (UsesTightPotatoBudget(profile))
@@ -61,7 +83,10 @@ namespace Koe.Distribution
             bool repairIndex = !Matches(cachedIndex, digest);
             if ((hasProfileRuntimes && switching) || (repairIndex && !File.Exists(Inside(target, Options))))
                 CarryOptions(mod, laneRoot, target, active);
-            string potatoMode = stock ? ReadPotatoMode(Inside(target, Options)) : "";
+            // Never trust an older cached profile when changing runtime lanes or recovering.
+            string potatoMode = profile;
+            if (ReadPotatoMode(Inside(target, Options)) != profile)
+                SetPotatoMode(Inside(target, Options), profile);
             bool potatoBudget = potatoMode == "V512R2048" || UsesTightPotatoBudget(potatoMode);
             bool epicStock = UsesTightPotatoBudget(potatoMode) && IsStockGameData(game);
             var files = new RuntimeFiles { PotatoBudget = potatoBudget };
@@ -112,16 +137,44 @@ namespace Koe.Distribution
             foreach (string directory in Directory.EnumerateDirectories(path))
             {
                 string name = Path.GetFileName(directory);
-                if (name != "Squad" && name != "KerbalOverEngineering" && name != "000_Harmony")
+                if (!name.Equals("Squad", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Equals("KerbalOverEngineering", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Equals("000_Harmony", StringComparison.OrdinalIgnoreCase))
                     return false;
             }
             foreach (string file in Directory.EnumerateFiles(path))
             {
                 string extension = Path.GetExtension(file);
                 if (extension.Equals(".cfg", StringComparison.OrdinalIgnoreCase) ||
-                    extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)) return false;
+                    (extension.Equals(".dll", StringComparison.OrdinalIgnoreCase) &&
+                     !Path.GetFileName(file).StartsWith("ModuleManager.", StringComparison.OrdinalIgnoreCase))) return false;
             }
             return true;
+        }
+
+        static bool IsPreparedPlayer(string game, string profile)
+        {
+            string original = Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT");
+            if (string.IsNullOrEmpty(original) || string.IsNullOrEmpty(profile) ||
+                Environment.GetEnvironmentVariable("KOE_POTATO_PROFILE") != profile) return false;
+            string players = Path.Combine(Path.GetFullPath(original), "KOE-cache", "player");
+            var directory = new DirectoryInfo(game);
+            return directory.Parent != null &&
+                string.Equals(directory.Parent.FullName, players, StringComparison.OrdinalIgnoreCase) &&
+                directory.Name.StartsWith(profile + "-", StringComparison.Ordinal);
+        }
+
+        static void SetPotatoMode(string path, string profile)
+        {
+            if (!File.Exists(path)) return;
+            var lines = new List<string>();
+            foreach (string line in File.ReadLines(path))
+            {
+                int delimiter = line.IndexOf('=');
+                if (delimiter <= 0 || line.Substring(0, delimiter).Trim() != "potato-mode") lines.Add(line);
+            }
+            lines.Add("potato-mode = " + profile);
+            WriteAtomically(path, temporary => File.WriteAllLines(temporary, lines.ToArray()));
         }
 
         static void ShareStockAssets(string mod, string target, List<Entry> entries, bool potatoBudget)
