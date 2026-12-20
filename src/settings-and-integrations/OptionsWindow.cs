@@ -67,6 +67,18 @@ namespace Soe.Menu
                 "Speeds up vector calculations in FAR's aerodynamic forces."),
             new Option(Section.Far, 8, "far-geometry", "Geometry & Voxels",
                 "Reduces the memory used by the FAR voxel pool. The optimized FAR build also speeds up geometry calculations."),
+            new Option(Section.Far, 8, StartupOptions.FarMeshTransform, "Mesh Projection",
+                "Accelerates mesh vertex transforms and bounds while preserving FAR's voxel geometry."),
+            new Option(Section.Far, 0, StartupOptions.FarStressCheck, "Stress Check",
+                "Simplifies the aerodynamic failure test while retaining the force limits and failure actions."),
+            new Option(Section.Far, 0, StartupOptions.FarCrossFlow, "Crossflow Curve",
+                "Avoids repeated evaluation of the constant subsonic crossflow coefficient."),
+            new Option(Section.Far, 8, StartupOptions.FarVoxelPublication, "Voxel Chunk Lookup",
+                "Avoids taking the global allocation lock when a voxel chunk already exists."),
+            new Option(Section.Far, 8, StartupOptions.FarDebugVoxel, "Debug Voxel Memory",
+                "Creates FAR's debug mesh only when voxel visualization is requested."),
+            new Option(Section.Far, 8, StartupOptions.FarVoxelEdges, "Voxel Triangle Edges",
+                "Prepares triangle edges once for voxel distance tests."),
             new Option(Section.Far, 9, "far-integration", "KSP Physics Integration",
                 "Speeds up drag cube updates when FAR is active."),
             new Option(Section.Far, 7, "far-textures", "Texture Memory",
@@ -876,6 +888,18 @@ namespace Soe.Menu
                 detail += " " + RealPriorityFuel.RunningStatus;
             else if (entry.Key == StartupOptions.CollisionBodyCache && CollisionBodyCache.RunningStatus != null)
                 detail += " " + CollisionBodyCache.RunningStatus;
+            else if (entry.Key == StartupOptions.FarMeshTransform && FarMeshTransform.RunningStatus != null)
+                detail += " " + FarMeshTransform.RunningStatus;
+            else if (entry.Key == StartupOptions.FarStressCheck && FarStressCheck.RunningStatus != null)
+                detail += " " + FarStressCheck.RunningStatus;
+            else if (entry.Key == StartupOptions.FarCrossFlow && FarCrossFlow.RunningStatus != null)
+                detail += " " + FarCrossFlow.RunningStatus;
+            else if (entry.Key == StartupOptions.FarVoxelPublication && FarVoxelPublication.RunningStatus != null)
+                detail += " " + FarVoxelPublication.RunningStatus;
+            else if (entry.Key == StartupOptions.FarDebugVoxel && FarDebugVoxel.RunningStatus != null)
+                detail += " " + FarDebugVoxel.RunningStatus;
+            else if (entry.Key == StartupOptions.FarVoxelEdges && FarVoxelEdges.RunningStatus != null)
+                detail += " " + FarVoxelEdges.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
@@ -946,6 +970,12 @@ namespace Soe.Menu
             if (option.Group == Section.Firefly) return fireflyPortAvailable;
             if (option.Group == Section.Parallax) return parallaxMemorySupported;
             if (option.Group != Section.Far) return true;
+            if (option.Key == StartupOptions.FarMeshTransform) return FarMeshTransform.UnavailableReason == null;
+            if (option.Key == StartupOptions.FarStressCheck) return FarStressCheck.UnavailableReason == null;
+            if (option.Key == StartupOptions.FarCrossFlow) return FarCrossFlow.UnavailableReason == null;
+            if (option.Key == StartupOptions.FarVoxelPublication) return FarVoxelPublication.UnavailableReason == null;
+            if (option.Key == StartupOptions.FarDebugVoxel) return FarDebugVoxel.UnavailableReason == null;
+            if (option.Key == StartupOptions.FarVoxelEdges) return FarVoxelEdges.UnavailableReason == null;
             if (option.Key == "far-integration") return farIntegrationSupported;
             if (option.Key == "far-geometry") return farPhysicsSupported || farVoxelPoolSupported;
             return option.Key == "far-textures" ? farTexturesSupported : farPhysicsSupported;
@@ -981,6 +1011,12 @@ namespace Soe.Menu
             if (option.Key == StartupOptions.ShockConvectionCache) return ShockConvectionCache.UnavailableReason;
             if (option.Key == StartupOptions.RealPriorityFuel) return RealPriorityFuel.UnavailableReason;
             if (option.Key == StartupOptions.CollisionBodyCache) return CollisionBodyCache.UnavailableReason;
+            if (option.Key == StartupOptions.FarMeshTransform) return FarMeshTransform.UnavailableReason;
+            if (option.Key == StartupOptions.FarStressCheck) return FarStressCheck.UnavailableReason;
+            if (option.Key == StartupOptions.FarCrossFlow) return FarCrossFlow.UnavailableReason;
+            if (option.Key == StartupOptions.FarVoxelPublication) return FarVoxelPublication.UnavailableReason;
+            if (option.Key == StartupOptions.FarDebugVoxel) return FarDebugVoxel.UnavailableReason;
+            if (option.Key == StartupOptions.FarVoxelEdges) return FarVoxelEdges.UnavailableReason;
 #if KOE_RETOOLED
             switch (option.Group)
             {

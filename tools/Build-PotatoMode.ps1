@@ -41,7 +41,7 @@ try {
         'CloudRenderTextureBacking','CloudAlphaNames','CloudTargetLifetime','CloudCurveBake','CloudDensityCurveLength',
         'ScattererMotionMatrices','ScattererMotionKernel','StockPqsTangentNormals','PqsVoronoiOrdered',
         'StockPqsVoronoiCrater','OptionalInteriorPatches','CameraToolsToolbar','PlanetShineLighting',
-        'EveCurveKernel','FarForceAtoms','PotatoAudioBacking','PotatoLauncherSettings')
+        'EveCurveKernel','FarForceAtoms','FarMeshMath','FarMeshTransform','FarStressMath','FarStressCheck','FarCrossFlowMath','FarCrossFlow','FarVoxelPublication','FarDebugVoxel','FarVoxelEdges','PotatoAudioBacking','PotatoLauncherSettings')
     $sources=$names | ForEach-Object {"src/settings-and-integrations/$_.cs"}
     $sources += @('src/stock-features/deltav-priority-fuel-withdrawal/PartSetPullMath.cs','src/stock-features/deltav-priority-fuel-withdrawal/FuelPullMath.cs')
     $ui=Get-ChildItem -LiteralPath $managed -File -Filter 'UnityEngine.*Module.dll' |
@@ -73,6 +73,8 @@ try {
     if ($LASTEXITCODE) { throw 'Stock file redirection compilation failed' }
     & cl.exe /nologo /O2 /fp:strict /MT /EHsc /LD src/settings-and-integrations/KoeHeatProjection.cpp "/Fo$build/" /link "/out:$build/KoeHeatProjection.dll.bin" "/implib:$build/KoeHeatProjection.lib"
     if ($LASTEXITCODE) { throw 'SIMD heat projection compilation failed' }
+    & cl.exe /nologo /O2 /fp:strict /MT /EHsc /LD src/settings-and-integrations/KoeFarGeometry.cpp "/Fo$build/" /link "/out:$build/KoeFarGeometry.dll.bin" "/implib:$build/KoeFarGeometry.lib"
+    if ($LASTEXITCODE) { throw 'FAR mesh projection compilation failed' }
 } finally {
     Pop-Location
 }

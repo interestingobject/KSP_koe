@@ -18,7 +18,7 @@ namespace Soe.Menu
             .Where(field => field.FieldType == typeof(OpCode))
             .Select(field => (OpCode)field.GetValue(null)).ToDictionary(opcode => opcode.Value);
 
-        internal static string Fingerprint(MethodInfo method)
+        internal static string Fingerprint(MethodBase method)
         {
             var body = method.GetMethodBody();
             var code = body.GetILAsByteArray();
@@ -47,7 +47,8 @@ namespace Soe.Menu
                     case OperandType.InlineTok:
                     case OperandType.InlineType:
                         canonical.Append(MemberName(method.Module.ResolveMember(BitConverter.ToInt32(code, at),
-                            method.DeclaringType.GetGenericArguments(), method.GetGenericArguments())));
+                            method.DeclaringType.GetGenericArguments(),
+                            method is MethodInfo ? method.GetGenericArguments() : Type.EmptyTypes)));
                         at += 4;
                         break;
                     case OperandType.InlineString:
@@ -82,7 +83,7 @@ namespace Soe.Menu
                 return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(canonical.ToString()))).Replace("-", "");
         }
 
-        internal static bool Matches(MethodInfo method, string expected)
+        internal static bool Matches(MethodBase method, string expected)
         {
             try { return method != null && method.GetMethodBody() != null && Fingerprint(method) == expected; }
             catch (ArgumentException) { return false; }

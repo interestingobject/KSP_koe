@@ -43,10 +43,16 @@ namespace Soe.Menu
         internal const string ShockConvectionCache = "shock-convection-cache";
         internal const string RealPriorityFuel = "real-priority-fuel";
         internal const string CollisionBodyCache = "collision-body-cache";
+        internal const string FarMeshTransform = "far-mesh-transform";
+        internal const string FarStressCheck = "far-stress-check";
+        internal const string FarCrossFlow = "far-crossflow-curve";
+        internal const string FarVoxelPublication = "far-voxel-publication";
+        internal const string FarDebugVoxel = "far-debug-voxel";
+        internal const string FarVoxelEdges = "far-voxel-edge-precompute";
         internal static readonly string[] Keys = {
             "physics", "parts", "rendering", "loading", "terrain", "portraits", "save-load", MultiCorePhysics, RadiantVisibilityGraph, AeroPowerCache, SimdHeatProjection, ShockConvectionCache, RealPriorityFuel, CollisionBodyCache,
             "community-loading", "community-textures",
-            "far-aerodynamics", "far-geometry", "far-integration", "far-textures",
+            "far-aerodynamics", "far-geometry", "far-integration", "far-textures", FarMeshTransform, FarStressCheck, FarCrossFlow, FarVoxelPublication, FarDebugVoxel, FarVoxelEdges,
 #if KOE_RETOOLED
             "waterfall-lifetime", "waterfall-numeric", "flight-shock-tangent", "Firefly.StockTrailGate",
 #endif
@@ -267,7 +273,7 @@ namespace Soe.Menu
         internal static OptimizationSettings ReadProfile()
         {
             var values = Keys.ToDictionary(key => key,
-                key => key != MultiCorePhysics && key != RadiantVisibilityGraph && key != AeroPowerCache && key != SimdHeatProjection && key != ShockConvectionCache && key != RealPriorityFuel && key != CollisionBodyCache && key != FireflyEffects && key != DeferredSsrCleanup &&
+                key => key != MultiCorePhysics && key != RadiantVisibilityGraph && key != AeroPowerCache && key != SimdHeatProjection && key != ShockConvectionCache && key != RealPriorityFuel && key != CollisionBodyCache && key != FarMeshTransform && key != FarStressCheck && key != FarCrossFlow && key != FarVoxelPublication && key != FarDebugVoxel && key != FarVoxelEdges && key != FireflyEffects && key != DeferredSsrCleanup &&
 #if KOE_RETOOLED
                     key != "flight-shock-tangent" &&
 #endif
