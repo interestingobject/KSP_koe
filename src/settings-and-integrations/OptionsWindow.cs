@@ -36,7 +36,7 @@ namespace Soe.Menu
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
             new Option(Section.Stock, 0, StartupOptions.PhysicsAcceleration, "Physics Acceleration",
-                "Accelerates stock heat shielding, aerodynamic coefficients, fuel routing and collision queries, and compatible FAR aerodynamic and voxel calculations. Enabled by default. Restart KSP to apply changes."),
+                "Accelerates stock heat shielding, aerodynamic coefficients, fuel routing and collision queries. Enabled by default. Restart KSP to apply changes."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
                 "Speeds up part and module lookups, resource mass updates and fuel routing."),
             new Option(Section.Stock, 2, "rendering", "Rendering & Effects",
@@ -53,6 +53,8 @@ namespace Soe.Menu
                 "Reduces dedicated GPU memory for reviewed textures loaded by KSPCF. Supported on Windows x64 with Direct3D 11."),
             new Option(Section.Far, 0, "far-aerodynamics", "Flight Aerodynamics",
                 "Speeds up vector calculations in FAR's aerodynamic forces."),
+            new Option(Section.Far, 0, StartupOptions.FarAcceleration, "FAR Acceleration",
+                "Accelerates compatible FAR mesh projection, stress checks, crossflow curves and voxel processing. Enabled by default. Restart KSP to apply changes."),
             new Option(Section.Far, 8, "far-geometry", "Geometry & Voxels",
                 "Reduces the memory used by the FAR voxel pool. The optimized FAR build also speeds up geometry calculations."),
             new Option(Section.Far, 9, "far-integration", "KSP Physics Integration",
@@ -954,6 +956,10 @@ namespace Soe.Menu
             if (option.Group == Section.Firefly) return fireflyPortAvailable;
             if (option.Group == Section.Parallax) return parallaxMemorySupported;
             if (option.Group != Section.Far) return true;
+            if (option.Key == StartupOptions.FarAcceleration)
+                return farAvailable && (FarMeshTransform.UnavailableReason == null || FarStressCheck.UnavailableReason == null ||
+                    FarCrossFlow.UnavailableReason == null || FarVoxelPublication.UnavailableReason == null ||
+                    FarDebugVoxel.UnavailableReason == null || FarVoxelEdges.UnavailableReason == null);
             if (option.Key == "far-integration") return farIntegrationSupported;
             if (option.Key == "far-geometry") return farPhysicsSupported || farVoxelPoolSupported;
             return option.Key == "far-textures" ? farTexturesSupported : farPhysicsSupported;
@@ -982,6 +988,7 @@ namespace Soe.Menu
 
         private static string UnsupportedReason(Option option)
         {
+            if (option.Key == StartupOptions.FarAcceleration) return "Requires a reviewed FAR build on KSP 1.12.5.";
 #if KOE_RETOOLED
             if (option.Key == StartupOptions.PhysicsAcceleration) return "Requires the reviewed stock KSP 1.12.5 physics runtime.";
             switch (option.Group)

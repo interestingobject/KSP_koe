@@ -38,6 +38,7 @@ namespace Soe.Menu
         internal const string PqsTangentNormals = "pqs-tangent-normals";
         internal const string MultiCorePhysics = "multi-core-physics";
         internal const string PhysicsAcceleration = "physics-acceleration";
+        internal const string FarAcceleration = "far-acceleration";
         internal const string RadiantVisibilityGraph = "radiant-visibility-graph";
         internal const string AeroPowerCache = "drag-coefficient-cache";
         internal const string SimdHeatProjection = "simd-heat-projection";
@@ -53,7 +54,7 @@ namespace Soe.Menu
         internal static readonly string[] Keys = {
             "physics", "parts", "rendering", "loading", "terrain", "portraits", "save-load", PhysicsAcceleration,
             "community-loading", "community-textures",
-            "far-aerodynamics", "far-geometry", "far-integration", "far-textures",
+            "far-aerodynamics", "far-geometry", "far-integration", "far-textures", FarAcceleration,
 #if KOE_RETOOLED
             "waterfall-lifetime", "waterfall-numeric", "flight-shock-tangent", "Firefly.StockTrailGate",
 #endif
@@ -214,9 +215,13 @@ namespace Soe.Menu
             {
                 case MultiCorePhysics: case RadiantVisibilityGraph: case AeroPowerCache:
                 case SimdHeatProjection: case ShockConvectionCache: case RealPriorityFuel:
-                case CollisionBodyCache: case FarMeshTransform: case FarStressCheck:
-                case FarCrossFlow: case FarVoxelPublication: case FarDebugVoxel: case FarVoxelEdges:
+                case CollisionBodyCache:
                     key = PhysicsAcceleration;
+                    break;
+                case FarMeshTransform: case FarStressCheck: case FarCrossFlow:
+                case FarVoxelPublication: case FarDebugVoxel: case FarVoxelEdges:
+                    if (!FarInstalled) return false;
+                    key = FarAcceleration;
                     break;
             }
             if (key == "texture-route") key = CommunityInstalled ? "community-textures" : "loading";

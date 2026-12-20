@@ -22,7 +22,7 @@ KOE improves loading, resource use and flight performance in Kerbal Space Progra
 
 ## What's new in 0.18.1
 
-- **Physics Acceleration** groups the new stock physics and compatible FAR optimizations into a single option, enabled by default on KSP 1.12.5. Includes parallel and SIMD heat shielding, coefficient caching, fuel and collision optimizations, and FAR mesh, stress, crossflow and voxel optimizations.
+- **Physics Acceleration** in Stock enables the new stock heat shielding, coefficient caching, fuel routing and collision optimizations. **FAR Acceleration** in FAR independently enables compatible mesh, stress, crossflow and voxel optimizations. Both options are enabled by default on KSP 1.12.5.
 - **Potato Mode recovery** automatically falls back to a less restrictive profile after a preparation or startup failure. Modded KSP and Retooled safely use Off, and Retooled now displays the Potato Mode section.
 - **Safer startup** checks HarmonyKSP before registering runtime plugins and clears inherited Potato boot flags when switching profiles.
 
