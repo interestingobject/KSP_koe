@@ -9,7 +9,11 @@ namespace Koe.Retooled
     {
         private void Awake()
         {
-            if (!RetooledRuntime.IsReviewedManagedAssembly(typeof(GameSettings).Assembly) ||
+            bool reviewed = RetooledRuntime.IsReviewedManagedAssembly(typeof(GameSettings).Assembly) ||
+                (RetooledStableContract.PortableSupported &&
+                 RetooledStableContract.Allows(AccessTools.DeclaredMethod(typeof(Kerbal), "HideHeadAfterPortrait")) &&
+                 RetooledStableContract.Allows(AccessTools.DeclaredMethod(typeof(Kerbal), "CameraOverlayUpdate")));
+            if (!reviewed ||
                 !RetooledOptions.Enabled("portraits"))
             {
                 Destroy(this);

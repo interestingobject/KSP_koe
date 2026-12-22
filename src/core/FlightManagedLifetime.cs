@@ -33,7 +33,7 @@ namespace StockOverEngineering
             try
             {
 #if KOE_RETOOLED
-                if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(ModuleInventoryPart).Assembly))
+                if (!Koe.Retooled.RetooledStableContract.Available(typeof(ModuleInventoryPart).Assembly))
 #elif KOE_UNIX_COMPANION
                 if (!UnixStockContract.ShouldApply)
 #else

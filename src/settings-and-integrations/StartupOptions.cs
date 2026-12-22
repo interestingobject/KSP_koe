@@ -37,8 +37,8 @@ namespace Soe.Menu
         internal const string ScattererRendererValidity = "scatterer-renderer-validity";
         internal const string PqsTangentNormals = "pqs-tangent-normals";
         internal const string MultiCorePhysics = "multi-core-physics";
-        internal const string PhysicsAcceleration = "physics-acceleration";
-        internal const string FarAcceleration = "far-acceleration";
+        internal const string PhysicsAcceleration = OptimizationSettings.PhysicsAccelerationKey;
+        internal const string FarAcceleration = OptimizationSettings.FarAccelerationKey;
         internal const string RadiantVisibilityGraph = "radiant-visibility-graph";
         internal const string AeroPowerCache = "drag-coefficient-cache";
         internal const string SimdHeatProjection = "simd-heat-projection";

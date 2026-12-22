@@ -14,7 +14,9 @@ namespace StockOverEngineering
     {
         internal static bool Available(MethodBase target, string feature)
         {
-#if KOE_UNIX_COMPANION
+#if KOE_RETOOLED
+            if (!Koe.Retooled.RetooledStableContract.Allows(target)) return false;
+#elif KOE_UNIX_COMPANION
             if (!UnixStockContract.Matches(target)) return false;
 #endif
             if (target == null)

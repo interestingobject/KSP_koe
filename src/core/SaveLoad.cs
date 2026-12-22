@@ -40,7 +40,7 @@ namespace StockOverEngineering
                 {
                     var loader = AccessTools.DeclaredMethod(typeof(ConfigNode), "Load", new[] { typeof(string), typeof(bool) });
 #if KOE_RETOOLED
-                    if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(ConfigNode).Assembly))
+                    if (!Koe.Retooled.RetooledStableContract.AllowsSaveReader(loader))
 #elif KOE_UNIX_COMPANION
                     if (!UnixStockContract.SaveReaderMatches(loader))
 #else

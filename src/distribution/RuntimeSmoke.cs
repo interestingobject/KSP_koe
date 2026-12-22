@@ -1,6 +1,20 @@
 var retail = Versioning.version_minor == 12;
 var expected = retail ? "1.12.5" : "Retooled-1.13";
 string runtimeRoot = System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "KOE-cache");
+if (!retail)
+{
+    string stableIndex = System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "KerbalOverEngineering",
+        "PluginData", "Runtimes", "Retooled-1.13-Stable", "files.tsv");
+    if (System.IO.File.Exists(stableIndex))
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        {
+            string digest = BitConverter.ToString(sha.ComputeHash(System.IO.File.ReadAllBytes(stableIndex))).Replace("-", "");
+            string selected = System.IO.File.ReadAllText(System.IO.Path.Combine(runtimeRoot, "retooled", "active.txt")).Trim();
+            if (string.Equals(selected, digest, StringComparison.OrdinalIgnoreCase)) expected = "Retooled-1.13-Stable";
+        }
+    }
+}
 string selectedPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(runtimeRoot, retail ? "stock" : "retooled"))
     + System.IO.Path.DirectorySeparatorChar;
 string otherPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(runtimeRoot, retail ? "retooled" : "stock"))

@@ -48,7 +48,7 @@ namespace StockOverEngineering
         {
             var target = AccessTools.DeclaredMethod(typeof(UIMasterController), "OnSceneChange");
 #if KOE_RETOOLED
-            if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(UIMasterController).Assembly))
+            if (!Koe.Retooled.RetooledStableContract.Allows(target))
 #elif KOE_UNIX_COMPANION
             if (!UnixStockContract.Matches(target))
 #else

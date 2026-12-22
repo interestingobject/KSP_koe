@@ -12,7 +12,8 @@ $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 $compiler = Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $references = @('mscorlib.dll', 'netstandard.dll', 'System.dll', 'System.Core.dll', 'Assembly-CSharp.dll',
     'UnityEngine.CoreModule.dll').ForEach({ '/reference:' + (Join-Path $Managed $_) })
-$sources = @('RetooledShockTangent.cs', 'ShockTangentCache.cs', '../RetooledRuntime.cs').
+$sources = @('RetooledShockTangent.cs', 'ShockTangentCache.cs', '../RetooledRuntime.cs',
+    '../RetooledStableContract.cs', '../../settings-and-integrations/MethodContract.cs').
     ForEach({ Join-Path $PSScriptRoot $_ })
 & $compiler /nologo /noconfig /nostdlib /target:library /optimize+ "/out:$Output" "/reference:$Harmony" $references $sources
 if ($LASTEXITCODE -ne 0) { throw "Retooled flight passes compilation failed ($LASTEXITCODE)" }

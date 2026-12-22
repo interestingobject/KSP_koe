@@ -1,5 +1,5 @@
 using System;
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Soe.Menu
 {
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class FarMeshTransformStartup : MonoBehaviour
     {
@@ -28,7 +28,7 @@ namespace Soe.Menu
 
     internal static class FarMeshTransform
     {
-#if KOE_RETOOLED
+#if KOE_RETOOLED && !KOE_RETOOLED_STABLE_FAR
         internal static string UnavailableReason { get { return "Requires the reviewed FAR build on KSP 1.12.5."; } }
         internal static string RunningStatus { get { return null; } }
 #else

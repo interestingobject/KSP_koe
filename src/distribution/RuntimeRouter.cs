@@ -29,6 +29,11 @@ namespace Koe.Distribution
                 }
                 string pluginDirectory = Path.GetDirectoryName(typeof(RuntimeRouter).Assembly.Location);
                 string gameData = Path.GetDirectoryName(pluginDirectory);
+                if (lane == "Retooled-1.13-Stable" && !File.Exists(Path.Combine(gameData, "PluginData", "Runtimes", lane, "files.tsv")))
+                {
+                    Debug.LogWarning(Prefix + "Stable runtime missing; using the guarded Retooled compatibility runtime.");
+                    lane = "Retooled-1.13";
+                }
                 RuntimeHost host = RuntimePlatformPolicy.Detect(Application.platform);
                 Debug.Log(Prefix + "Platform " + host + ", " + (IntPtr.Size * 8) + "-bit, " +
                     SystemInfo.graphicsDeviceType + ", Unity " + Application.unityVersion);
@@ -65,7 +70,8 @@ namespace Koe.Distribution
                 return "1.12.5";
             if (Retooled.RetooledRuntime.IsSupported(Versioning.version_major, Versioning.version_minor,
                 Application.unityVersion, AppDomain.CurrentDomain.GetAssemblies()))
-                return "Retooled-1.13";
+                return Retooled.RetooledRuntime.IsStableDistribution(typeof(Versioning).Assembly)
+                    ? "Retooled-1.13-Stable" : "Retooled-1.13";
             return null;
         }
 

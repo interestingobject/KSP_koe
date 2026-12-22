@@ -82,7 +82,7 @@ namespace StockOverEngineering
         static void Install()
         {
 #if KOE_RETOOLED
-            if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(Part).Assembly))
+            if (!Koe.Retooled.RetooledStableContract.Available(typeof(Part).Assembly))
 #elif KOE_UNIX_COMPANION
             if (!UnixStockContract.ShouldApply)
 #else

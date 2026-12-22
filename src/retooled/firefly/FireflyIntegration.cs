@@ -45,7 +45,8 @@ namespace FireflyIdleFix
             {
                 var firefly = typeof(AtmoFxModule).Assembly;
                 string bundle = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Firefly/Assets/fireflybundle.ksp");
-                if (!Koe.Retooled.RetooledRuntime.IsReviewedManagedAssembly(typeof(KSPUtil).Assembly) ||
+                if ((!Koe.Retooled.RetooledRuntime.IsReviewedManagedAssembly(typeof(KSPUtil).Assembly) &&
+                     !Koe.Retooled.RetooledRuntime.IsStableDistribution(typeof(KSPUtil).Assembly)) ||
                     GraphicsSettings.currentRenderPipeline != null ||
                     !Matches(firefly.Location, Firefly106Sha) || !Matches(bundle, BundleSha))
                 {

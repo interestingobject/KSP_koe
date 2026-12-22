@@ -992,7 +992,7 @@ namespace Soe.Menu
 
         private static string UnsupportedReason(Option option)
         {
-            if (option.Key == StartupOptions.FarAcceleration) return "Requires a reviewed FAR build on KSP 1.12.5.";
+            if (option.Key == StartupOptions.FarAcceleration) return "Requires compatible, reviewed FAR methods.";
 #if KOE_RETOOLED
             if (option.Key == StartupOptions.PhysicsAcceleration) return "Requires the reviewed stock KSP 1.12.5 physics runtime.";
             switch (option.Group)

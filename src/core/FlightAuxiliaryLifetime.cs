@@ -86,7 +86,9 @@ namespace StockOverEngineering
         static MethodInfo Target(Type type, string name, string compatibleOwner = null)
         {
             var target = AccessTools.DeclaredMethod(type, name, Type.EmptyTypes);
-#if KOE_UNIX_COMPANION
+#if KOE_RETOOLED
+            if (!Koe.Retooled.RetooledStableContract.Allows(target)) throw new NotSupportedException(type.Name + "." + name + " changed");
+#elif KOE_UNIX_COMPANION
             if (!UnixStockContract.Matches(target)) throw new NotSupportedException(type.Name + "." + name + " changed");
 #endif
             if (target == null) throw new NotSupportedException(type.Name + "." + name + " unavailable");

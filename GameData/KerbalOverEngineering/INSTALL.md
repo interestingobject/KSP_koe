@@ -8,7 +8,9 @@ Copy the archive's `GameData` folder into the game directory and launch KSP norm
 
 The router selects the stock plugin binaries for KSP 1.12.5.
 For KSP1Retooled 1.13 with the Unity 6000.7 runtime, it selects the separate
-Retooled binaries. Its two payloads are under `PluginData/Runtimes`.
+Retooled binaries. The first stable release (build 11134) has a dedicated
+runtime and stock texture profile. The previous RC runtime is retained.
+All payloads are under `PluginData/Runtimes`.
 The first start prepares the selected payload in
 `KOE-cache`. Later starts reuse that runtime.
 Existing Retooled feature-specific compatibility checks still apply.
@@ -19,7 +21,8 @@ texture format support it. Additional managed flight cleanup and save-loading
 patches qualify by matching the reviewed stock method implementations. Native
 Windows rendering backends and the Potato launcher require Windows; the game
 uses its original rendering paths on other operating systems. Check the
-`[KOE Runtime]` and `[KOE Unix Contract]` entries in KSP.log for diagnostics.
+`[KOE Runtime]`, `[KOE Unix Contract]` and `[KOE Retooled Unix Contract]`
+entries in KSP.log for diagnostics.
 
 The Retooled tiled D3D11 cache and other rendering pilots are included for
 testing. Normal launches use the portable texture residency path.
