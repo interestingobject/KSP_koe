@@ -5,12 +5,20 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class FlightManagedLifetime : MonoBehaviour
     {
-        const string Owner = "StockOverEngineering.Stock.FlightManagedLifetime";
+        const string Owner = "StockOverEngineering.Stock.FlightManagedLifetime"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         static readonly List<WeakReference> Inventories = new List<WeakReference>();
         static readonly List<Func<FlightIntegrator, bool>> DropScratch =
             new List<Func<FlightIntegrator, bool>>();
@@ -18,11 +26,16 @@ namespace StockOverEngineering
 
         void Start()
         {
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply) { Destroy(this); return; }
+#endif
             var harmony = new Harmony(Owner);
             try
             {
 #if KOE_RETOOLED
                 if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(ModuleInventoryPart).Assembly))
+#elif KOE_UNIX_COMPANION
+                if (!UnixStockContract.ShouldApply)
 #else
                 if (typeof(ModuleInventoryPart).Module.ModuleVersionId !=
                     new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba"))
@@ -48,6 +61,10 @@ namespace StockOverEngineering
                     harmony.Patch(inventory, postfix: new HarmonyMethod(patch, "RememberInventory"));
                     SceneManager.sceneUnloaded += SceneUnloaded;
                 }
+#if KOE_UNIX_COMPANION
+                else if (DropScratch.Count == 0)
+                    throw new NotSupportedException("No reviewed managed flight lifecycle entry points");
+#endif
                 Application.quitting += Report;
                 Debug.Log("[StockOverEngineering] flight-managed-lifetime Installed; caches=" + DropScratch.Count);
             }

@@ -8,16 +8,27 @@ using Soe.Menu;
 #endif
 using UnityEngine;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class SaveLoad : MonoBehaviour
     {
-        private const string Owner = "StockOverEngineering.SaveLoad";
+        private const string Owner = "StockOverEngineering.SaveLoad"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         private static int streamed, delegated;
 
         private void Awake()
         {
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply) { Destroy(this); return; }
+#endif
 #if KOE_RETOOLED
             if (Koe.Retooled.RetooledOptions.Enabled("save-load"))
 #else
@@ -27,13 +38,15 @@ namespace StockOverEngineering
                 var harmony = new Harmony(Owner);
                 try
                 {
+                    var loader = AccessTools.DeclaredMethod(typeof(ConfigNode), "Load", new[] { typeof(string), typeof(bool) });
 #if KOE_RETOOLED
                     if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(ConfigNode).Assembly))
+#elif KOE_UNIX_COMPANION
+                    if (!UnixStockContract.SaveReaderMatches(loader))
 #else
                     if (typeof(ConfigNode).Module.ModuleVersionId != new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba"))
 #endif
                         throw new NotSupportedException("The stock reader has not been checked on this game build.");
-                    var loader = AccessTools.DeclaredMethod(typeof(ConfigNode), "Load", new[] { typeof(string), typeof(bool) });
                     // Claim supported SFS files before KSPCF's general loader. The original
                     // priority chain still handles every unsupported input.
                     harmony.Patch(loader, prefix: new HarmonyMethod(typeof(SaveLoad), "TryLoad") { priority = Priority.First });

@@ -14,13 +14,25 @@ using KSP.UI.TooltipTypes;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     internal static class FlightAuxiliaryLifetime
     {
-        const string Owner = "StockOverEngineering.Stock.FlightAuxiliaryLifetime";
+        const string Owner = "StockOverEngineering.Stock.FlightAuxiliaryLifetime"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         const string MapCallbacks = "koe.research.scene-callback-lifetime";
-        const string AlarmCallbacks = "StockOverEngineering.FlightCallbackLifetime";
+        const string AlarmCallbacks = "StockOverEngineering.FlightCallbackLifetime"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         static readonly ConditionalWeakTable<MapView, Material> OrbitMaterials =
             new ConditionalWeakTable<MapView, Material>();
 #if KOE_RETOOLED
@@ -74,6 +86,9 @@ namespace StockOverEngineering
         static MethodInfo Target(Type type, string name, string compatibleOwner = null)
         {
             var target = AccessTools.DeclaredMethod(type, name, Type.EmptyTypes);
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.Matches(target)) throw new NotSupportedException(type.Name + "." + name + " changed");
+#endif
             if (target == null) throw new NotSupportedException(type.Name + "." + name + " unavailable");
             var patches = Harmony.GetPatchInfo(target);
             if (patches != null)

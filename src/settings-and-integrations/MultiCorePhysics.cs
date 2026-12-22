@@ -119,9 +119,8 @@ namespace Soe.Menu
 
         private static string CheckAvailability(Assembly assembly)
         {
-            if (Application.platform != RuntimePlatform.WindowsPlayer ||
-                typeof(FlightIntegrator).Module.ModuleVersionId != StockBuild)
-                return "Available on the supported Windows build of KSP 1.12.5.";
+            if (typeof(FlightIntegrator).Module.ModuleVersionId != StockBuild)
+                return "Requires the reviewed KSP 1.12.5 flight integrator.";
             if (!StartupOptions.Enabled("physics"))
                 return "Enable Physics & Aerodynamics and restart KSP to use this setting.";
             if (assembly == null) return "Requires the matching KOE flight physics module.";
@@ -530,6 +529,8 @@ namespace Soe.Menu
 
             private static string Check(Assembly assembly)
             {
+                if (Application.platform != RuntimePlatform.WindowsPlayer)
+                    return "The native SIMD projection backend requires Windows.";
                 if (assembly == null) return "Requires the reviewed heat projection calculation.";
                 if (IntPtr.Size != 8 || !IsProcessorFeaturePresent(10)) return "Requires an SSE2-capable 64-bit Windows CPU.";
                 var projection = assembly.GetType("Soe.FlightPasses.OcclusionProjection");

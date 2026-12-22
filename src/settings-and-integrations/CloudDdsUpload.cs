@@ -62,9 +62,9 @@ namespace Soe.Menu
             }
             catch (Exception error)
             {
-                UnavailableReason = error.Message;
+                UnavailableReason = error.GetBaseException().Message;
                 if (StartupOptions.Enabled(StartupOptions.EveMappedDds))
-                    Debug.LogWarning("[SOE EVE DDS] " + error.Message);
+                    Debug.LogWarning("[SOE EVE DDS] " + UnavailableReason);
             }
             finally
             {
@@ -98,11 +98,15 @@ namespace Soe.Menu
             try
             {
                 // Small bodies amortize neither the mapping nor view setup.
-                if (Environment.OSVersion.Platform == PlatformID.Win32NT && new FileInfo(path).Length >= 256 * 1024)
+                if (new FileInfo(path).Length >= 256 * 1024)
                 {
-                    activeReader = new CloudDdsMappedStream(path);
-                    Interlocked.Increment(ref filesMapped);
-                    return activeReader;
+                    var map = CloudDdsMappedStream.TryOpen(path);
+                    if (map != null)
+                    {
+                        activeReader = map;
+                        Interlocked.Increment(ref filesMapped);
+                        return activeReader;
+                    }
                 }
             }
             catch (IOException) { }

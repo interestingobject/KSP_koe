@@ -29,7 +29,10 @@ namespace Koe.Distribution
                 }
                 string pluginDirectory = Path.GetDirectoryName(typeof(RuntimeRouter).Assembly.Location);
                 string gameData = Path.GetDirectoryName(pluginDirectory);
-                var runtime = RuntimeFiles.Open(gameData, KSPUtil.ApplicationRootPath, lane);
+                RuntimeHost host = RuntimePlatformPolicy.Detect(Application.platform);
+                Debug.Log(Prefix + "Platform " + host + ", " + (IntPtr.Size * 8) + "-bit, " +
+                    SystemInfo.graphicsDeviceType + ", Unity " + Application.unityVersion);
+                var runtime = RuntimeFiles.Open(gameData, KSPUtil.ApplicationRootPath, lane, host);
                 if (!AssemblyLoader.loadedAssemblies.Contains("0Harmony"))
                     throw new InvalidOperationException("HarmonyKSP is required. Install HarmonyKSP before using KOE.");
                 int plugins = LoadPlugins(runtime);

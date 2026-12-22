@@ -729,6 +729,8 @@ namespace Soe.Menu
 
         private static bool CheckPotatoAvailability()
         {
+            if (Application.platform != RuntimePlatform.WindowsPlayer || IntPtr.Size != 8 ||
+                SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D11) return false;
             string original = Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT");
             if (string.IsNullOrEmpty(original)) original = KSPUtil.ApplicationRootPath;
             string data = Path.Combine(original, "GameData");
@@ -752,7 +754,9 @@ namespace Soe.Menu
             {
                 DrawListFrame(rect, "Off");
                 GUI.Label(new Rect(rect.x + 11, rect.y + 34, rect.width - 22, 90),
-                    "Potato Mode requires stock KSP and HarmonyKSP without additional GameData mods or expansions.", paragraph);
+                    Application.platform != RuntimePlatform.WindowsPlayer
+                        ? "Potato Mode requires the Windows x64 launcher and Direct3D 11. Portable KOE optimizations remain available."
+                        : "Potato Mode requires Windows x64 with Direct3D 11, stock KSP and HarmonyKSP without additional GameData mods or expansions.", paragraph);
                 return;
             }
             DrawListFrame(rect, "Memory targets (VRAM / RAM)");
