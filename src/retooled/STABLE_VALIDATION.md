@@ -70,5 +70,10 @@ the 45-second flight and recorded 354,297 native material writes. Mun and Eve
 orbital visits completed on the lit side with all 329 parts. Duna raised a
 Parallax missing-handle exception in deferred scatter initialization. The
 subsequent candidate adds a scoped dormant-initialization coroutine guard;
-it compiles and packages successfully but needs a repeat orbital run. The
-tested flight candidate and new orbit-fix candidate are retained separately.
+it passed a repeat 45-second modded flight with default settings (25.00 median
+FPS, 94.64% physics speed, 329 final parts). Mun, Eve, Duna, Jool, Laythe,
+Eeloo and Kerbin orbital visits all passed on the lit side with all 329 parts,
+followed by a responsive return to the Space Center and clean exit. No
+KeyNotFoundException occurred. The existing _BuildManager invalid-path warning
+also occurred in the unmodified control. The tested binaries are included in
+0.18.2.
