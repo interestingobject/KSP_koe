@@ -60,6 +60,7 @@ namespace Soe.Menu
         {
             Values = defaults;
             Preset = OptimizationPreset.Custom;
+            bool hasFarAcceleration = false;
             foreach (var module in Modules) Values.Add(module.Key, true);
             foreach (string line in lines)
             {
@@ -87,11 +88,20 @@ namespace Soe.Menu
 #endif
                 else if (bool.TryParse(value, out enabled))
                 {
-                    if (Values.ContainsKey(key)) Values[key] = enabled;
+                    if (Values.ContainsKey(key))
+                    {
+                        Values[key] = enabled;
+                        if (key == StartupOptions.FarAcceleration) hasFarAcceleration = true;
+                    }
                     else if (key.StartsWith(CustomPrefix, StringComparison.Ordinal))
                         custom[key.Substring(CustomPrefix.Length)] = enabled;
                 }
             }
+            // Earlier 0.18.1 builds used a single switch for both groups.
+            bool previousAcceleration;
+            if (!hasFarAcceleration && Values.ContainsKey(StartupOptions.FarAcceleration) &&
+                Values.TryGetValue(StartupOptions.PhysicsAcceleration, out previousAcceleration))
+                Values[StartupOptions.FarAcceleration] = previousAcceleration;
             foreach (var module in Modules)
                 if (Preset == OptimizationPreset.Custom || !custom.ContainsKey(module.Key))
                     custom[module.Key] = Values[module.Key];

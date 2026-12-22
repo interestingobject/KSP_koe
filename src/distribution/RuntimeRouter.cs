@@ -16,25 +16,44 @@ namespace Koe.Distribution
 
         void Awake()
         {
-            string lane = SelectRuntime();
-            if (lane == null)
-            {
-                Debug.LogWarning(Prefix + "Unsupported runtime " + Versioning.GetVersionStringWithPrerelease());
-                return;
-            }
-
+            string lane = null;
             try
             {
+                lane = SelectRuntime();
+                if (lane == null)
+                {
+                    string reason = "Unsupported runtime " + Versioning.GetVersionStringWithPrerelease();
+                    Debug.LogWarning(Prefix + reason);
+                    ReportPotatoFailure(reason);
+                    return;
+                }
                 string pluginDirectory = Path.GetDirectoryName(typeof(RuntimeRouter).Assembly.Location);
                 string gameData = Path.GetDirectoryName(pluginDirectory);
                 var runtime = RuntimeFiles.Open(gameData, KSPUtil.ApplicationRootPath, lane);
+                if (!AssemblyLoader.loadedAssemblies.Contains("0Harmony"))
+                    throw new InvalidOperationException("HarmonyKSP is required. Install HarmonyKSP before using KOE.");
                 int plugins = LoadPlugins(runtime);
                 Debug.Log(Prefix + "Selected " + lane + ", registered " + plugins + " plugins");
             }
             catch (Exception error)
             {
                 Debug.LogError(Prefix + lane + ": " + error.GetBaseException());
+                ReportPotatoFailure(error.GetBaseException().Message);
             }
+        }
+
+        static void ReportPotatoFailure(string reason)
+        {
+            string failure = Environment.GetEnvironmentVariable("KOE_POTATO_FAILURE");
+            if (string.IsNullOrEmpty(failure) ||
+                !string.Equals(Path.GetDirectoryName(failure),
+                    Path.GetFullPath(KSPUtil.ApplicationRootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase) ||
+                !Path.GetFileName(failure).StartsWith("KOE-failure-", StringComparison.Ordinal)) return;
+            try { File.WriteAllText(failure, reason); }
+            catch (IOException error) { Debug.LogWarning(Prefix + error.Message); }
+            catch (UnauthorizedAccessException error) { Debug.LogWarning(Prefix + error.Message); }
+            Application.Quit(1);
         }
 
         static string SelectRuntime()

@@ -26,17 +26,17 @@ namespace Soe.Menu
         private static readonly Color Accent = new Color32(205, 229, 113, 255);
         private static readonly Color Light = new Color32(236, 238, 246, 255);
         private static readonly Color Muted = new Color32(184, 196, 205, 255);
-        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Experimental, Potato }
+        private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Potato }
         private static bool CloudPackAvailable { get { return StartupOptions.AssemblyInstalled("EVEManager"); } }
         private static bool FreeIvaAvailable { get { return StartupOptions.AssemblyInstalled("FreeIva"); } }
         private static bool CameraToolsAvailable { get { return StartupOptions.AssemblyInstalled("CameraTools"); } }
         private const int AtlasColumns = 4;
         private const int BugIcon = 11;
         private static readonly Option[] Options = {
-            new Option(Section.Experimental, 0, StartupOptions.MultiCorePhysics, "Parallel Heat Shielding",
-                "Tests parallel heat shielding on vessels with at least 160 parts. Requires the KOE flight integrator. Off by default. This experiment can add frame-time spikes."),
             new Option(Section.Stock, 0, "physics", "Physics & Aerodynamics",
                 "Optimizes forces, drag, lift and heat calculations during flight."),
+            new Option(Section.Stock, 0, StartupOptions.PhysicsAcceleration, "Physics Acceleration",
+                "Accelerates stock heat shielding, aerodynamic coefficients, fuel routing and collision queries. Enabled by default. Restart KSP to apply changes."),
             new Option(Section.Stock, 1, "parts", "Parts & Resources",
                 "Speeds up part and module lookups, resource mass updates and fuel routing."),
             new Option(Section.Stock, 2, "rendering", "Rendering & Effects",
@@ -53,6 +53,8 @@ namespace Soe.Menu
                 "Reduces dedicated GPU memory for reviewed textures loaded by KSPCF. Supported on Windows x64 with Direct3D 11."),
             new Option(Section.Far, 0, "far-aerodynamics", "Flight Aerodynamics",
                 "Speeds up vector calculations in FAR's aerodynamic forces."),
+            new Option(Section.Far, 0, StartupOptions.FarAcceleration, "FAR Acceleration",
+                "Accelerates compatible FAR mesh projection, stress checks, crossflow curves and voxel processing. Enabled by default. Restart KSP to apply changes."),
             new Option(Section.Far, 8, "far-geometry", "Geometry & Voxels",
                 "Reduces the memory used by the FAR voxel pool. The optimized FAR build also speeds up geometry calculations."),
             new Option(Section.Far, 9, "far-integration", "KSP Physics Integration",
@@ -294,6 +296,10 @@ namespace Soe.Menu
         private void Open()
         {
             profile = StartupOptions.ReadProfile();
+#if !KOE_RETOOLED
+            potatoAvailable = CheckPotatoAvailability();
+            if (!potatoAvailable) profile.Potato = PotatoProfile.Off;
+#endif
             RefreshAvailableModules();
 #if KOE_RETOOLED
             RefreshRetooledStockOptions();
@@ -529,7 +535,7 @@ namespace Soe.Menu
             GUI.Label(new Rect(rect.x + 10, rect.y + 4, rect.width - 18, 26), SidebarName, label);
             var region = new ListRegion(new Rect(rect.x + 3, rect.y + 45, rect.width - 6, rect.height - 48));
             const float rowHeight = 40;
-            float content = rowHeight * (2 + (SectionAvailable(Section.Experimental) ? 1 : 0) +
+            float content = rowHeight * (2 +
                 (SectionAvailable(Section.Potato) ? 1 : 0) +
                 (communityAvailable ? 1 : 0) + (farAvailable ? 1 : 0) +
                 (fireflyAvailable ? 1 : 0) + (parallaxAvailable ? 1 : 0) + (waterfallAvailable ? 1 : 0) +
@@ -549,7 +555,6 @@ namespace Soe.Menu
             DrawSection(Section.FreeIva, "FREEIVA", width, rowHeight, ref y);
             DrawSection(Section.CameraTools, "CAMERATOOLS", width, rowHeight, ref y);
             DrawSection(Section.Bugfixes, "BUGFIXES", width, rowHeight, ref y);
-            DrawSection(Section.Experimental, "EXPERIMENTAL", width, rowHeight, ref y);
             region.End(ref sectionScroll, content);
         }
 
@@ -566,13 +571,7 @@ namespace Soe.Menu
         {
             switch (entry)
             {
-                case Section.Potato:
-                case Section.Experimental:
-#if KOE_RETOOLED
-                    return false;
-#else
-                    return true;
-#endif
+                case Section.Potato: return true;
                 case Section.Community: return communityAvailable;
                 case Section.Far: return farAvailable;
                 case Section.Firefly: return fireflyAvailable;
@@ -615,11 +614,11 @@ namespace Soe.Menu
             {
                 case Section.Potato:
                     sectionName = "Potato Mode";
+#if KOE_RETOOLED
+                    description = "Potato Mode is unavailable on Retooled. The regular KOE optimizations remain available.";
+#else
                     description = "Applies graphics overrides and memory fixes for stock KSP 1.12.5. Save and restart.";
-                    break;
-                case Section.Experimental:
-                    sectionName = "Experimental";
-                    description = "Optional performance experiments for the reviewed stock runtime.";
+#endif
                     break;
                 case Section.FreeIva:
                     sectionName = "FreeIVA";
@@ -670,13 +669,18 @@ namespace Soe.Menu
             GUI.Label(new Rect(intro.x + 11, intro.y + 8, intro.width - 22, intro.height - 14), description, paragraph);
 
             float listTop = rect.y + 91;
-#if !KOE_RETOOLED
             if (section == Section.Potato)
             {
+#if KOE_RETOOLED
+                var unavailable = new Rect(rect.x, listTop, rect.width, rect.yMax - listTop);
+                DrawListFrame(unavailable, "Off");
+                GUI.Label(new Rect(unavailable.x + 11, unavailable.y + 34, unavailable.width - 22, 90),
+                    "The Potato player requires the original KSP 1.12.5 runtime. Retooled runs with Potato Mode Off.", paragraph);
+#else
                 DrawPotatoProfiles(new Rect(rect.x, listTop, rect.width, rect.yMax - listTop));
+#endif
                 return;
             }
-#endif
             if (section == Section.Stock && availableModules.Count != 0)
             {
                 DrawPresetBar(new Rect(rect.x, listTop, rect.width, 26));
@@ -721,8 +725,36 @@ namespace Soe.Menu
         }
 
 #if !KOE_RETOOLED
+        private bool potatoAvailable;
+
+        private static bool CheckPotatoAvailability()
+        {
+            string original = Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT");
+            if (string.IsNullOrEmpty(original)) original = KSPUtil.ApplicationRootPath;
+            string data = Path.Combine(original, "GameData");
+            try
+            {
+                var allowed = new[] { "Squad", "000_Harmony", "KerbalOverEngineering" };
+                return File.Exists(Path.Combine(data, "000_Harmony", "0Harmony.dll")) &&
+                    Directory.EnumerateDirectories(data).All(path =>
+                    allowed.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)) &&
+                    !Directory.EnumerateFiles(data, "*.cfg").Any() &&
+                    Directory.EnumerateFiles(data, "*.dll").All(path =>
+                        Path.GetFileName(path).StartsWith("ModuleManager.", StringComparison.OrdinalIgnoreCase));
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         private void DrawPotatoProfiles(Rect rect)
         {
+            if (!potatoAvailable)
+            {
+                DrawListFrame(rect, "Off");
+                GUI.Label(new Rect(rect.x + 11, rect.y + 34, rect.width - 22, 90),
+                    "Potato Mode requires stock KSP and HarmonyKSP without additional GameData mods or expansions.", paragraph);
+                return;
+            }
             DrawListFrame(rect, "Memory targets (VRAM / RAM)");
             var region = new ListRegion(new Rect(rect.x + 6, rect.y + 29, rect.width - 12, rect.height - 35));
             const float row = 46;
@@ -736,8 +768,13 @@ namespace Soe.Menu
 
         private void DrawPotatoProfile(int index, float width, float height, PotatoProfile target, string title)
         {
-            if (ListButton(new Rect(0, index * height, width, height - 4),
-                title, profile.Potato == target, -1) && profile.Potato != target)
+            bool canSwitch = HighLogic.LoadedScene == GameScenes.SPACECENTER;
+            bool wasEnabled = GUI.enabled;
+            GUI.enabled = wasEnabled && canSwitch;
+            bool clicked = ListButton(new Rect(0, index * height, width, height - 4),
+                title, profile.Potato == target, -1);
+            GUI.enabled = wasEnabled;
+            if (canSwitch && clicked && profile.Potato != target)
             {
                 profile.Potato = target;
                 dirty = true;
@@ -850,8 +887,6 @@ namespace Soe.Menu
             string unavailable = UnsupportedReason(entry);
             string detail = entry.Detail;
             if (!supported) detail += " " + unavailable;
-            else if (entry.Key == StartupOptions.MultiCorePhysics && MultiCorePhysics.RunningStatus != null)
-                detail += " " + MultiCorePhysics.RunningStatus;
             var description = new GUIContent(detail);
             float width = viewport.width;
             float textHeight = paragraph.CalcHeight(description, width - 2 * textInset);
@@ -866,7 +901,7 @@ namespace Soe.Menu
             detailScroll = GUI.BeginScrollView(viewport, detailScroll,
                 new Rect(0, 0, width, textTop + textHeight + textInset + tuningHeight), false, overflow);
             bool guiEnabled = GUI.enabled;
-            bool canToggle = supported || (entry.Key == StartupOptions.MultiCorePhysics && draft[entry.Key]);
+            bool canToggle = supported;
             GUI.enabled = guiEnabled && canToggle;
             bool value = GUI.Toggle(new Rect(7, controlTop, width - 14, controlHeight),
                 canToggle && draft[entry.Key], new GUIContent(canToggle ? "Enabled" : "Unavailable",
@@ -910,7 +945,6 @@ namespace Soe.Menu
 
         private bool IsSupported(Option option)
         {
-            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason == null;
 #if KOE_RETOOLED
             if (option.Group == Section.Stock) return stockOptions.Contains(option.Key);
 #endif
@@ -922,6 +956,10 @@ namespace Soe.Menu
             if (option.Group == Section.Firefly) return fireflyPortAvailable;
             if (option.Group == Section.Parallax) return parallaxMemorySupported;
             if (option.Group != Section.Far) return true;
+            if (option.Key == StartupOptions.FarAcceleration)
+                return farAvailable && (FarMeshTransform.UnavailableReason == null || FarStressCheck.UnavailableReason == null ||
+                    FarCrossFlow.UnavailableReason == null || FarVoxelPublication.UnavailableReason == null ||
+                    FarDebugVoxel.UnavailableReason == null || FarVoxelEdges.UnavailableReason == null);
             if (option.Key == "far-integration") return farIntegrationSupported;
             if (option.Key == "far-geometry") return farPhysicsSupported || farVoxelPoolSupported;
             return option.Key == "far-textures" ? farTexturesSupported : farPhysicsSupported;
@@ -950,8 +988,9 @@ namespace Soe.Menu
 
         private static string UnsupportedReason(Option option)
         {
-            if (option.Group == Section.Experimental) return MultiCorePhysics.UnavailableReason;
+            if (option.Key == StartupOptions.FarAcceleration) return "Requires a reviewed FAR build on KSP 1.12.5.";
 #if KOE_RETOOLED
+            if (option.Key == StartupOptions.PhysicsAcceleration) return "Requires the reviewed stock KSP 1.12.5 physics runtime.";
             switch (option.Group)
             {
                 case Section.CloudPack:
@@ -1007,20 +1046,24 @@ namespace Soe.Menu
         private void DrawFooter(Rect rect)
         {
             bool restart = false;
+            bool canSave = true;
 #if !KOE_RETOOLED
-            restart = section == Section.Potato && HighLogic.LoadedScene == GameScenes.SPACECENTER &&
+            bool pendingPotato = profile.Potato != StartupOptions.ConfiguredPotatoProfile;
+            bool atSpaceCenter = HighLogic.LoadedScene == GameScenes.SPACECENTER;
+            canSave = !pendingPotato || atSpaceCenter;
+            restart = atSpaceCenter && (pendingPotato || (section == Section.Potato &&
                 (profile.Potato != PotatoProfile.Off ||
-                    !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT")));
+                    !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT")))));
 #endif
             float saveWidth = restart ? 148 : 98;
             var saveButton = new Rect(rect.xMax - saveWidth, rect.y + 8, saveWidth, 33);
             float noticeWidth = saveButton.x - rect.x - 22;
             GUI.Label(new Rect(rect.x + 11, rect.y + (status.Length == 0 ? 13 : 2), noticeWidth, 23),
-                "Save changes, then restart KSP to apply them.", caption);
+                canSave ? "Save changes, then restart KSP to apply them." : "Return to Space Center to switch Potato Mode.", caption);
             if (status.Length != 0)
                 GUI.Label(new Rect(rect.x + 11, rect.y + 23, noticeWidth, 22), status, caption);
             bool wasEnabled = GUI.enabled;
-            GUI.enabled = wasEnabled && (dirty || restart);
+            GUI.enabled = wasEnabled && canSave && (dirty || restart);
             if (GUI.Button(saveButton, restart ? "Save & Restart" : "Save", action))
             {
                 Save(restart);
@@ -1058,6 +1101,13 @@ namespace Soe.Menu
             {
                 status = "Could not restart KSP.";
                 Debug.LogError("[KOE Potato Mode] " + error.GetBaseException().Message);
+                profile.Potato = StartupOptions.ConfiguredPotatoProfile;
+                try { StartupOptions.Save(profile); }
+                catch (Exception restoreError)
+                {
+                    dirty = true;
+                    Debug.LogError("[KOE Potato Mode] " + restoreError.GetBaseException().Message);
+                }
             }
         }
 #endif

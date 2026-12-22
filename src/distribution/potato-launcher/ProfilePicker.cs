@@ -32,6 +32,13 @@ namespace Koe.PotatoLauncher
                 "Legendary Potato   ·   128 MiB VRAM / 1024 MiB RAM"
             });
             profiles.SelectedIndex = Math.Max(0, Array.IndexOf(Profiles, selected));
+            try { Launch.CheckCompatibility(game); }
+            catch (Exception)
+            {
+                profiles.SelectedIndex = 0;
+                profiles.Enabled = false;
+                label.Text = "Potato Mode is only available on supported stock KSP.";
+            }
             var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel,
                 Location = new Point(210, 78), Size = new Size(91, 28) };
             var launch = new Button { Text = "Launch KSP", DialogResult = DialogResult.OK,

@@ -55,24 +55,78 @@ namespace Koe.PotatoLauncher
                 }
                 else throw new ArgumentException("Invalid Potato launch arguments.");
                 WaitForGame(parent);
-                if (profile == "Off")
-                {
-                    SaveOptions(options, game, profile);
-                    StartPlayer(game, game, profile);
-                    return 0;
-                }
-                if (profile != "V512R2048" && profile != "V256R1024" && profile != "V128R1024")
+                if (!ProfilePicker.Profiles.Contains(profile))
                     throw new ArgumentException("Unknown Potato Mode profile.");
-                string staged = Prepare(game, profile, options);
-                SaveOptions(options, game, profile);
-                StartPlayer(staged, game, profile);
-                return 0;
+                return RunWithRecovery(game, profile, options);
             }
             catch (Exception error)
             {
                 MessageBoxW(IntPtr.Zero, error.GetBaseException().Message, "Kerbal OverEngineering", 0x10);
                 return 1;
             }
+        }
+
+        private static int RunWithRecovery(string game, string profile, string options)
+        {
+            if (profile != "Off")
+            {
+                try { CheckCompatibility(game); }
+                catch (Exception error)
+                {
+                    RecordRecovery(game, profile, "Off", error.GetBaseException().Message);
+                    profile = "Off";
+                }
+            }
+
+            while (profile != "Off")
+            {
+                string fallback = ProfilePicker.Profiles[Array.IndexOf(ProfilePicker.Profiles, profile) - 1];
+                string failure;
+                try
+                {
+                    WaitForGame(0);
+                    string staged = Prepare(game, profile, options);
+                    SaveOptions(options, game, profile);
+                    string failurePath = Path.Combine(staged, "KOE-failure-" + Guid.NewGuid().ToString("N") + ".txt");
+                    using (var child = StartPlayer(staged, game, profile, failurePath))
+                    {
+                        child.WaitForExit();
+                        if (File.Exists(failurePath))
+                        {
+                            failure = File.ReadAllText(failurePath);
+                            File.Delete(failurePath);
+                        }
+                        else
+                        {
+                            if (child.ExitCode == 0) return 0;
+                            failure = "KSP exited with code " + child.ExitCode;
+                        }
+                    }
+                }
+                catch (Exception error) { failure = error.GetBaseException().Message; }
+
+                RecordRecovery(game, profile, fallback, failure);
+                SaveOptions(options, game, fallback);
+                profile = fallback;
+            }
+
+            WaitForGame(0);
+            SaveOptions(options, game, "Off");
+            using (StartPlayer(game, game, "Off")) { }
+            return 0;
+        }
+
+        private static void RecordRecovery(string game, string failed, string fallback, string reason)
+        {
+            try
+            {
+                string folder = Path.Combine(game, "KOE-cache");
+                Directory.CreateDirectory(folder);
+                File.AppendAllText(Path.Combine(folder, "potato-recovery.log"),
+                    DateTime.UtcNow.ToString("o") + " " + failed + " -> " + fallback + ": " + reason + Environment.NewLine);
+            }
+            catch (IOException error) { Trace.TraceWarning(error.Message); }
+            catch (UnauthorizedAccessException error) { Trace.TraceWarning(error.Message); }
         }
 
         private static string FindOptions(string game)
@@ -127,10 +181,8 @@ namespace Koe.PotatoLauncher
             }
         }
 
-        private static string Prepare(string game, string profile, string options)
+        internal static void CheckCompatibility(string game)
         {
-            var profilePath = Path.Combine(LauncherData, profile);
-            var manifest = Path.Combine(profilePath, "files.tsv");
             string unity = Path.Combine(game, "UnityPlayer.dll");
             if (Digest(unity) != UnityHash)
                 throw new InvalidOperationException("This Potato profile requires Windows KSP 1.12.5.3190.");
@@ -142,7 +194,17 @@ namespace Koe.PotatoLauncher
             var looseAssemblies = Directory.EnumerateFiles(Path.Combine(game, "GameData"), "*.dll").ToArray();
             if (looseAssemblies.Any(file => !Path.GetFileName(file).StartsWith("ModuleManager.", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("Remove the additional GameData plugins to use this stock Potato profile.");
+            if (Directory.EnumerateFiles(Path.Combine(game, "GameData"), "*.cfg").Any())
+                throw new InvalidOperationException("Potato Mode requires an unmodified stock GameData folder.");
+            if (!File.Exists(Path.Combine(game, "GameData", "000_Harmony", "0Harmony.dll")))
+                throw new InvalidOperationException("Install HarmonyKSP before using Potato Mode.");
+        }
 
+        private static string Prepare(string game, string profile, string options)
+        {
+            var profilePath = Path.Combine(LauncherData, profile);
+            var manifest = Path.Combine(profilePath, "files.tsv");
+            var looseAssemblies = Directory.EnumerateFiles(Path.Combine(game, "GameData"), "*.dll").ToArray();
             var staged = Path.Combine(game, "KOE-cache", "player", profile + "-" + Digest(manifest).Substring(0, 12));
             Directory.CreateDirectory(staged);
             using (new FileStream(Path.Combine(staged, "preparing.lock"), FileMode.OpenOrCreate,
@@ -223,18 +285,31 @@ namespace Koe.PotatoLauncher
                 .Where(line => line.Split('=')[0].Trim() != "potato-mode").ToList();
             settings.Add("potato-mode = " + profile);
             string root = Path.Combine(staged, Mod, "PluginData", "options.cfg");
-            File.WriteAllLines(root, settings);
+            WriteOptions(root, settings);
             string lane = Path.Combine(staged, "KOE-cache", "stock");
             string active = Path.Combine(lane, "active.txt");
             if (!File.Exists(active)) return;
             string digest = File.ReadAllText(active).Trim();
             if (digest.Length != 64 || digest.Any(c => !Uri.IsHexDigit(c)))
-                throw new InvalidDataException("Invalid KOE runtime cache marker.");
+                return; // The runtime router will repair a stale marker during the next boot.
             string cached = Path.Combine(lane, digest.Substring(0, 16), "PluginData", "options.cfg");
-            if (File.Exists(cached)) File.WriteAllLines(cached, settings);
+            if (File.Exists(cached)) WriteOptions(cached, settings);
         }
 
-        private static void StartPlayer(string directory, string original, string profile)
+        private static void WriteOptions(string path, System.Collections.Generic.List<string> settings)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllLines(temporary, settings);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            finally { File.Delete(temporary); }
+        }
+
+        private static Process StartPlayer(string directory, string original, string profile, string failurePath = null)
         {
             bool staged = !string.Equals(directory, original, StringComparison.OrdinalIgnoreCase);
             var start = new ProcessStartInfo(Path.Combine(directory, "KSP_x64.exe"),
@@ -243,9 +318,26 @@ namespace Koe.PotatoLauncher
                 WorkingDirectory = directory,
                 UseShellExecute = false
             };
-            if (staged) SetPlayerEnvironment(start, directory, original, profile);
-            using (var child = Process.Start(start))
-                if (child == null) throw new InvalidOperationException("Kerbal Space Program could not start.");
+            // A launcher invoked from a staged player inherits that player's environment.
+            // Remove its native boot flags before applying the next profile.
+            foreach (string name in start.EnvironmentVariables.Keys.Cast<string>().ToArray())
+            {
+                if (name.StartsWith("KOE_POTATO_", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("KOE_LEGENDARY_", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("SOE_CACHE_", StringComparison.OrdinalIgnoreCase) ||
+                    name == "KOE_PLAYER_ORIGINAL_ROOT" || name == "KOE_PREBOOT_SHADER_MODULE" ||
+                    name == "SOE_NATIVE_TEXTURE_CACHE_LIBRARY" || name == "SOE_ORBIT_TEXTURE_RETRIM" ||
+                    name == "GC_FORCE_UNMAP_ON_GCOLLECT" || name == "GC_FREE_SPACE_DIVISOR")
+                    start.EnvironmentVariables.Remove(name);
+            }
+            if (staged)
+            {
+                SetPlayerEnvironment(start, directory, original, profile);
+                start.EnvironmentVariables["KOE_POTATO_FAILURE"] = failurePath;
+            }
+            var child = Process.Start(start);
+            if (child == null) throw new InvalidOperationException("Kerbal Space Program could not start.");
+            return child;
         }
 
         private static void SetPlayerEnvironment(ProcessStartInfo start, string directory, string original, string profile)
@@ -253,6 +345,7 @@ namespace Koe.PotatoLauncher
             string boot = Path.Combine(directory, "KOE-Boot");
             var environment = start.EnvironmentVariables;
             environment["KOE_PLAYER_ORIGINAL_ROOT"] = original;
+            environment["KOE_POTATO_PROFILE"] = profile;
             if (profile == "V512R2048") return;
             environment["GC_FORCE_UNMAP_ON_GCOLLECT"] = "1";
             environment["GC_FREE_SPACE_DIVISOR"] = "24";
