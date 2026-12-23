@@ -71,7 +71,13 @@ namespace FireflyIdleFix
                 var remove = AccessTools.DeclaredMethod(typeof(AtmoFxModule), "RemoveVesselFx", new[] { typeof(bool) });
                 var patches = remove == null ? null : Harmony.GetPatchInfo(remove);
                 bool cleanup = patches != null && patches.Owners.Contains("koe.firefly.partial-unload-lifetime");
-                if (Environment.GetEnvironmentVariable("KOE_RETOOLED_FIREFLY_NATIVE_DEPTH") == "1")
+                string depthMode = Environment.GetEnvironmentVariable("KOE_RETOOLED_FIREFLY_NATIVE_DEPTH");
+#if KOE_RETOOLED_STABLE_FIREFLY
+                bool depthRequested = depthMode != "0";
+#else
+                bool depthRequested = depthMode == "1";
+#endif
+                if (depthRequested && Koe.Retooled.RetooledOptions.Enabled("rendering"))
                     TryInstall("native-depth", harmony => nativeDepth = NativeDepth.Bind(harmony));
                 DontDestroyOnLoad(gameObject);
                 Debug.Log("[KOE Retooled Firefly] zero=" + zero + " envelope reuse=" + commands +

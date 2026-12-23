@@ -1,12 +1,20 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
 
 namespace Koe.Retooled
 {
-    internal static class RetooledStockModules
+    public static class RetooledStockModules
     {
+        private static readonly HashSet<string> AvailableCategories = new HashSet<string>(StringComparer.Ordinal);
+
+        public static bool SupportsCategory(string category)
+        {
+            return AvailableCategories.Contains(category);
+        }
+
         internal static void Install(string data)
         {
             string manifest = Path.Combine(data, "retooled-modules.tsv");
@@ -27,11 +35,17 @@ namespace Koe.Retooled
 
                 try
                 {
-                    if (!RetooledOptions.Enabled(RetooledOptions.StockCategory(entry[0])) ||
+                    string category = RetooledOptions.StockCategory(entry[0]);
+                    if (!RetooledOptions.Enabled(category) ||
                         (Soe.Menu.OptimizationSettings.IsTunable(entry[0]) &&
                          !RetooledOptions.Enabled("module." + entry[0])))
+                    {
+                        AvailableCategories.Add(category);
                         continue;
+                    }
                     string result = StartModule(payloadDirectory, data, entry);
+                    if (result != null && result.StartsWith("Installed", StringComparison.Ordinal))
+                        AvailableCategories.Add(category);
                     Debug.Log("[KOE Retooled] Module " + entry[0] + ": " + result);
                 }
                 catch (Exception error)

@@ -3,7 +3,9 @@ using HarmonyLib;
 using Soe.Menu;
 using UnityEngine;
 
+#if !KOE_RETOOLED
 [assembly: KSPAssembly("KOE.EveCloudNormalMapResidency", 0, 17, 7)]
+#endif
 
 namespace Koe.ResourceLifetime
 {

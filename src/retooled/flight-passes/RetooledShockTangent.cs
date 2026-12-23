@@ -55,7 +55,11 @@ namespace Koe.Retooled
 
         private static bool OptedIn(string path)
         {
+#if KOE_RETOOLED_STABLE_SHOCK
+            bool enabled = true;
+#else
             bool enabled = false;
+#endif
             if (!File.Exists(path))
                 return enabled;
             foreach (string line in File.ReadLines(path))

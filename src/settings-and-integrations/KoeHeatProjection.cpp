@@ -47,10 +47,16 @@ bool ProjectBounds(const Snapshot& input, const double* axis, const double* plan
     const double yl = double(input.center[1]) - dy, yh = double(input.center[1]) + dy;
     const double zl = double(input.center[2]) - dz, zh = double(input.center[2]) + dz;
 
-    // Preserve the managed corner order, including equal values and signed zero.
+    // Preserve the selected game's managed corner order, including equal values and signed zero.
+#ifdef KOE_RETOOLED_PROJECTION
+    const Pair x[4] = { _mm_setr_pd(xl, xh), _mm_setr_pd(xl, xh), _mm_setr_pd(xl, xh), _mm_setr_pd(xl, xh) };
+    const Pair y[4] = { _mm_set1_pd(yl), _mm_set1_pd(yh), _mm_set1_pd(yl), _mm_set1_pd(yh) };
+    const Pair z[4] = { _mm_set1_pd(zl), _mm_set1_pd(zl), _mm_set1_pd(zh), _mm_set1_pd(zh) };
+#else
     const Pair x[4] = { _mm_setr_pd(xl, xh), _mm_setr_pd(xl, xl), _mm_setr_pd(xh, xl), _mm_setr_pd(xh, xh) };
     const Pair y[4] = { _mm_setr_pd(yl, yh), _mm_setr_pd(yl, yh), _mm_setr_pd(yl, yh), _mm_setr_pd(yl, yh) };
     const Pair z[4] = { _mm_setr_pd(zl, zh), _mm_setr_pd(zh, zl), _mm_setr_pd(zl, zh), _mm_setr_pd(zh, zl) };
+#endif
     Bounds bounds{ DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX, DBL_MAX, -DBL_MAX };
 
     for (int group = 0; group < 4; ++group) {

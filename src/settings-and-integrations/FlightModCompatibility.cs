@@ -70,7 +70,7 @@ namespace Soe.Menu
                 var method = AccessTools.DeclaredMethod(section, "CalculateAeroForces",
                     new[] { scalar, scalar, scalar, scalar, context });
                 if (method == null) throw new MissingMethodException(section.FullName, "CalculateAeroForces");
-                RewriteNormalization(PatchProcessor.GetOriginalInstructions(method));
+                RewriteNormalization(PatchProcessor.GetOriginalInstructions(method), method);
 #if KOE_RETOOLED
                 if (Koe.Retooled.RetooledOptions.Enabled("far-aerodynamics"))
 #else
@@ -90,7 +90,7 @@ namespace Soe.Menu
             }
         }
 
-        private static List<CodeInstruction> RewriteNormalization(IEnumerable<CodeInstruction> instructions)
+        private static List<CodeInstruction> RewriteNormalization(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             var code = instructions.ToList();
             int count = 0;
@@ -100,7 +100,12 @@ namespace Soe.Menu
                 instruction.operand = FastNormalize;
                 count++;
             }
-            if (count != 2)
+            int expected = 2;
+#if KOE_RETOOLED_STABLE_FAR
+            if (MethodContract.Matches(original, "823E2B994532B3C7C17DD2396D82D10918B940B9969A99E002C000F6A4E9F901"))
+                expected = 3;
+#endif
+            if (count != expected)
                 throw new InvalidOperationException("Unexpected FAR section normalization sites: " + count);
             return code;
         }

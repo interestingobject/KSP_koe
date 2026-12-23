@@ -26,6 +26,12 @@ public static class AtlasBlend
         Color32 lowerRight = map.GetPixelColor32(maxX, minY);
         Color32 upperLeft = map.GetPixelColor32(minX, maxY);
         Color32 upperRight = map.GetPixelColor32(maxX, maxY);
+        return Blend(lowerLeft, lowerRight, upperLeft, upperRight, minX, maxX, minY, maxY, centerX, centerY);
+    }
+
+    internal static CBTextureAtlasSO.CBTextureAtlasPoint Blend(Color32 lowerLeft, Color32 lowerRight,
+        Color32 upperLeft, Color32 upperRight, int minX, int maxX, int minY, int maxY, double centerX, double centerY)
+    {
         var result = new CBTextureAtlasSO.CBTextureAtlasPoint();
         float x0 = 1f - Mathf.Abs((float)centerX - minX);
         float x1 = 1f - Mathf.Abs((float)centerX - maxX);

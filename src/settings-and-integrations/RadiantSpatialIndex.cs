@@ -75,7 +75,11 @@ namespace Soe.Menu
                         // behavior to the original pass without publishing work.
                         if (double.IsNaN(coverage)) return false;
                         area -= coverage;
+#if KOE_RETOOLED_STABLE_FAR
+                        if (!(area > .001))
+#else
                         if (area < .001)
+#endif
                         {
                             area = 0.0;
                             break;
@@ -177,6 +181,17 @@ namespace Soe.Menu
             double left = (double)(-occluder.X) + target.Left;
             double right = (double)(-occluder.X) + target.Right;
             double minusX = 0.0 - (double)occluder.ExtentX;
+#if KOE_RETOOLED_STABLE_FAR
+            double bottom = (double)(-occluder.Y) + target.Bottom;
+            double top = (double)(-occluder.Y) + target.Top;
+            double minusY = 0.0 - (double)occluder.ExtentY;
+            double size = (right - left) * (top - bottom);
+            if (right < minusX || left > occluder.ExtentX || top < minusY || bottom > occluder.ExtentY || size == 0.0)
+                return 0.0;
+            double x = Math.Max(0.0, Math.Min(occluder.ExtentX, right) - Math.Max(minusX, left));
+            double y = Math.Max(0.0, Math.Min(occluder.ExtentY, top) - Math.Max(minusY, bottom));
+            return x * y / size;
+#else
             if ((!(right >= minusX) || !(left <= (double)occluder.ExtentX)) && (!body || right < minusX || left > (double)occluder.ExtentX))
                 return 0.0;
             double bottom = (double)(-occluder.Y) + target.Bottom;
@@ -191,6 +206,7 @@ namespace Soe.Menu
             if (x < 0.0) x = 0.0;
             if (y < 0.0) y = 0.0;
             return x * y / size;
+#endif
         }
     }
 }

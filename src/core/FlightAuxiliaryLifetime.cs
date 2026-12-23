@@ -37,6 +37,8 @@ namespace StockOverEngineering
             new ConditionalWeakTable<MapView, Material>();
 #if KOE_RETOOLED
         static FieldInfo batchMaterials;
+        static FieldInfo alarmSpriteMap, alarmSprites;
+        static int alarmSpritesReleased;
         static int orbitReleased, alarmReleased;
 #else
         static readonly ConditionalWeakTable<CrewHatchController, Tooltip_Text> HatchTooltips =
@@ -61,6 +63,19 @@ namespace StockOverEngineering
                 var hatchDestroy = Target(typeof(CrewHatchController), "OnDestroy");
 #endif
                 var alarmDestroy = Target(typeof(AlarmClockScenario), "OnDestroy", AlarmCallbacks);
+#if KOE_RETOOLED
+                // Retooled already retains maneuver subscribers weakly. Its
+                // per-scenario SpriteMap still creates unique Unity sprites.
+                var sprites = AccessTools.DeclaredField(typeof(AlarmClockScenario), "alarmSprites");
+                var entries = sprites == null ? null : AccessTools.DeclaredField(sprites.FieldType, "_sprites");
+                var getter = sprites == null ? null : AccessTools.PropertyGetter(sprites.FieldType, "Item");
+                if (entries != null && entries.FieldType == typeof(IDictionary<string, Sprite>) &&
+                    Soe.Menu.MethodContract.Matches(getter, "C52EFF2659F7A3A826C445ED79F35EF956B4DAA0BCFA99B59EA1651A8FDCADC2"))
+                {
+                    alarmSpriteMap = sprites;
+                    alarmSprites = entries;
+                }
+#endif
                 audioSource = AccessTools.DeclaredField(typeof(AlarmClockScenarioAudio), "audioSource");
                 if (audioSource == null || audioSource.FieldType != typeof(AudioSource))
                     throw new InvalidOperationException("Stock alarm audio source is unavailable");
@@ -190,6 +205,23 @@ namespace StockOverEngineering
         static Exception AlarmDestroyed(AlarmClockScenario __instance, AlarmClockScenarioAudio ___audioController,
             Exception __exception)
         {
+#if KOE_RETOOLED
+            if (alarmSprites != null)
+            {
+                var map = alarmSpriteMap.GetValue(__instance);
+                var entries = map == null ? null : (IDictionary<string, Sprite>)alarmSprites.GetValue(map);
+                if (entries != null)
+                {
+                    foreach (var sprite in entries.Values)
+                        if (sprite != null)
+                        {
+                            Object.Destroy(sprite);
+                            alarmSpritesReleased++;
+                        }
+                    entries.Clear();
+                }
+            }
+#endif
             if (___audioController != null &&
                 (AlarmClockScenario.Instance == __instance || AlarmClockScenario.AudioController != ___audioController))
             {
@@ -205,7 +237,7 @@ namespace StockOverEngineering
         {
             Debug.Log("[StockOverEngineering] flight-auxiliary-lifetime orbit=" + orbitReleased +
 #if KOE_RETOOLED
-                " tooltip=stock" +
+                " tooltip=stock alarmSprites=" + alarmSpritesReleased +
 #else
                 " tooltip=" + tooltipReleased +
 #endif

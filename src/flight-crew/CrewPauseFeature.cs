@@ -31,7 +31,11 @@ namespace StockOverEngineering.CrewPause
             var finish = AccessTools.DeclaredMethod(typeof(CrewTransfer), "waitAndCompleteTransfer");
             var spawn = AccessTools.DeclaredMethod(typeof(ProtoCrewMember), "_Spawn");
             var awaken = AccessTools.DeclaredMethod(typeof(Kerbal), "Awake");
+#if KOE_RETOOLED
+            var ready = AccessTools.DeclaredMethod(typeof(Kerbal), "<Start>b__49_0");
+#else
             var ready = AccessTools.DeclaredMethod(typeof(Kerbal), "<Start>b__46_0");
+#endif
             var gallery = AccessTools.DeclaredMethod(typeof(KerbalPortraitGallery), "onCrewTransferred");
             var refresh = AccessTools.DeclaredMethod(typeof(KerbalPortraitGallery), "StartRefresh",
                 new[] { typeof(Vessel) });
@@ -51,8 +55,9 @@ namespace StockOverEngineering.CrewPause
         {
             var assemblies = AppDomain.CurrentDomain.GetAssemblies();
             string gameData = Path.Combine(KSPUtil.ApplicationRootPath, "GameData");
-            if (ShineFixPresent(gameData, assemblies))
-                return "ShineFix owns crew transfer and portrait preparation";
+#if !KOE_RETOOLED
+            if (ShineFixPresent(gameData, assemblies)) return "ShineFix owns crew transfer and portrait preparation";
+#endif
             FreeIvaLoaded = assemblies.Any(a =>
                 String.Equals(a.GetName().Name, "FreeIva", StringComparison.OrdinalIgnoreCase));
             if (CrewPreparationEnabled() && !VerifyStockTargets())
@@ -111,7 +116,9 @@ namespace StockOverEngineering.CrewPause
 
         private static bool CrewPreparationEnabled()
         {
-#if SOE_SETTINGS_MENU
+#if KOE_RETOOLED
+            return Koe.Retooled.RetooledOptions.Enabled("loading");
+#elif SOE_SETTINGS_MENU
             return Soe.Menu.StartupOptions.Enabled("loading");
 #else
             return true;
@@ -120,7 +127,10 @@ namespace StockOverEngineering.CrewPause
 
         private static bool FastPortraitsEnabled()
         {
-#if SOE_SETTINGS_MENU
+#if KOE_RETOOLED
+            // Retooled has an independent portrait adapter.
+            return false;
+#elif SOE_SETTINGS_MENU
             return Soe.Menu.StartupOptions.Enabled("portraits");
 #else
             return true;
@@ -129,7 +139,11 @@ namespace StockOverEngineering.CrewPause
         public static long Applications() { return CrewTransferRefresh.Completed; }
     }
 
+#if KOE_RETOOLED
+    [HarmonyPatch(typeof(Kerbal), "<Start>b__49_0")]
+#else
     [HarmonyPatch(typeof(Kerbal), "<Start>b__46_0")]
+#endif
     internal static class CompleteNativePortraitStartup
     {
         private static void Postfix(Kerbal __instance) { CrewTransferRefresh.PortraitReady(__instance); }

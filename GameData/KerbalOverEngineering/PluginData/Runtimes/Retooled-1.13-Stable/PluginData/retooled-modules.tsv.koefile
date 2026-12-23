@@ -2,3 +2,15 @@ resource-mass	ResourceMassFeature.dll.koepayload	ResourceMassFeature
 buoyancy-pose	BuoyancyPoseFeature.dll.koepayload	BuoyancyPoseFeature	
 vertex-bindings	VertexBindingsFeature.dll.koepayload	VertexBindingsFeature	
 flight-shock-tangent	KOE.Retooled.FlightPasses.dll.koepayload	Koe.Retooled.RetooledShockTangent	options.cfg
+terrain-blend	AtlasBlendFeature.dll.koepayload	AtlasBlendFeature	
+pqs-pool	RetooledDormantQuads.dll.koepayload	Koe.Retooled.RetooledDormantQuads	
+maps-cached	GreyMapFeature.dll.koepayload	GreyMapFeature	packed-maps.tsv
+priority-fuel	PartSetPullFeature.dll.koepayload	PartSetPullFeature	
+module-slot	ModuleSlotFeature.dll.koepayload	ModuleSlotFeature	
+fuel-totals-array	FuelTotalsFeature.dll.koepayload	FuelTotalsFeature	
+config-compaction	ConfigStorageCompactionFeature.dll.koepayload	ConfigStorageCompactionFeature	config-storage.tsv
+engine-pose	RetooledEnginePose.dll.koepayload	Koe.Retooled.RetooledEnginePose	
+prefab-fx-unused-velocity	RetooledPrefabFx.dll.koepayload	Koe.Retooled.RetooledPrefabFx	
+crew-pause	CrewPauseFeature.dll.koepayload	StockOverEngineering.CrewPause.CrewPauseFeature	
+drag-cube	DragCubeFastFeature.dll.koepayload	DragCubeFastFeature	
+event-paths	RetooledEventPaths.dll.koepayload	Koe.Retooled.RetooledEventPaths	

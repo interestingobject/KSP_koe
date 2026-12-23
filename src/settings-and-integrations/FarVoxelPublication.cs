@@ -63,8 +63,17 @@ namespace Soe.Menu
             var target = type == null ? null : AccessTools.DeclaredMethod(type, "SetVoxelPoint");
             var build = type == null ? null : AccessTools.DeclaredMethod(type, "BuildVoxel");
             var recycle = type == null ? null : AccessTools.DeclaredMethod(type, "RecycleChunksFromArray");
-            if (!MethodContract.Matches(target, Contract) || !MethodContract.Matches(build, BuildContract) ||
-                !MethodContract.Matches(recycle, RecycleContract))
+            bool reviewed = MethodContract.Matches(target, Contract) &&
+                MethodContract.Matches(recycle, RecycleContract);
+#if KOE_RETOOLED_STABLE_FAR
+            // FAR 0.17.0.13 adds part priorities and configurable voxel precision.
+            // The allocation lock, publication, and joined-worker lifetime are retained.
+            reviewed |= MethodContract.Matches(target, "CFE4C4BD3C85038DE3D386E97CE6B03FC1CA19B9B12161B74DA7D7BC67F0F190") &&
+                MethodContract.Matches(recycle, "405AA55701215F2F45DD9FD99BC9CA5FD45566F6B8710DADC3E5543694E6E6C4");
+            reviewed |= MethodContract.Matches(target, Contract) &&
+                MethodContract.Matches(recycle, "405AA55701215F2F45DD9FD99BC9CA5FD45566F6B8710DADC3E5543694E6E6C4");
+#endif
+            if (!reviewed || !MethodContract.Matches(build, BuildContract))
                 unavailable = "Requires the reviewed FAR voxel build and recycle lifecycle.";
             else
                 unavailable = new[] { target, build, recycle }.Any(ForeignTranspiler)

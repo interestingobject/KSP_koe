@@ -32,8 +32,31 @@ public static class GreyMapFeature
         restore.Add(type.GetMethod("CompileToTexture", Instance, null, new[] { typeof(byte) }, null));
         restore.Add(type.GetMethod("SetPixel", Instance, null, new[] { typeof(int), typeof(int), typeof(byte) }, null));
         foreach (var method in type.GetMethods(Instance))
-            if (method.DeclaringType == type && (method.Name == "CreateMap" || method.Name == "CreateMapRGBQuantized"))
+            if (method.DeclaringType == type && (method.Name == "CreateMap" || method.Name == "CreateMapRGBQuantized"
+#if KOE_RETOOLED
+                || method.Name == "CreateRGB" || method.Name == "CreateRGBQuantized" || method.Name == "CreateRGBA"
+                || method.Name == "CreateGreyscaleFromRGB" || method.Name == "CreateGreyscaleFromAlpha" || method.Name == "CreateHeightAlpha"
+#endif
+                ))
                 restore.Add(method);
+#if KOE_RETOOLED
+        // The stable Retooled MapSO field audit found no direct readers outside
+        // these getters. Their exact IL contracts also guard the byte-read rewrite.
+        string[] fingerprints = {
+            "D7D70488EB64CEADDEB501ABC8A29C3F685620FAB4D3EE4EAA07F9D2C6022A5E",
+            "38F9198989BCDD1B631558B02B5EAD6E03CDB5881F04B62AB59E15F92DD735E3",
+            "74F7F762BB3236F0FDF253D4B05D2FBECCE68F55C6E08AB19002299CE09422B1",
+            "C18CCB40D39276105A88F5A85C7A9BC81941A13AFECB83F7EFB3C1CD389D6BF2",
+            "A7BC79D7933806564C8118519DA989159FD87649520EE59668AC38D25A2174D2",
+            "5C809324BDABFE3004497C9886AB3ACE19F34C42CE8DF0219E8DFD085000DF8A",
+            "0058DBAEE7D656AE43BDB32CAF2DF7F3084D8DB442EC7CC1BC45BD564477CCFB",
+            "00CDDB0DAEA7BFE0B7711D2BC39751E83FA98348E34622C04EE34498871AC749",
+            "FEB459A55F005BACFCB65FDF0659ECE5010F9CEFD9D10B17062C7AAA18A8BCA7"
+        };
+        for (int i = 0; i < getters.Count; i++)
+            if (!Soe.Menu.MethodContract.Matches(getters[i], fingerprints[i]))
+                return "Requires the reviewed Retooled map storage getters";
+#endif
         foreach (var target in getters)
             if (target == null || Harmony.GetPatchInfo(target) != null) return "Stock map getter unavailable or already owned";
         foreach (var target in restore)

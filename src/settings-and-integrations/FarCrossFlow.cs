@@ -36,6 +36,9 @@ namespace Soe.Menu
         private const string GeneratorContract = "1B27148071805C24F5763CB0AA5566B3E90674AAB7A177EF0A1D832F1EBFB813";
         private static string unavailable;
         private static bool checkedAvailability, installed, ran;
+#if KOE_RETOOLED_STABLE_FAR
+        private static bool integrated;
+#endif
         private static MethodInfo initializeCurves;
 
         internal static string UnavailableReason
@@ -49,7 +52,13 @@ namespace Soe.Menu
 
         internal static string RunningStatus
         {
-            get { return !installed ? null : ran ? "Flat Mach curve path ran." : "Waiting for FAR crossflow."; }
+            get
+            {
+#if KOE_RETOOLED_STABLE_FAR
+                if (integrated) return "Exact crossflow curves integrated in FAR.";
+#endif
+                return !installed ? null : ran ? "Flat Mach curve path ran." : "Waiting for FAR crossflow.";
+            }
         }
 
         private static MethodInfo CheckTarget()
@@ -60,6 +69,22 @@ namespace Soe.Menu
             var type = assembly == null ? null : assembly.GetType("FerramAerospaceResearch.FARAeroComponents.FARAeroSection");
             var target = type == null ? null : AccessTools.DeclaredMethod(type, "CalculateCrossFlowDrag");
             initializeCurves = type == null ? null : AccessTools.DeclaredMethod(type, "GenerateCrossFlowDragCurve");
+#if KOE_RETOOLED_STABLE_FAR
+            var exactCurve = assembly == null ? null : assembly.GetType("ferram4.ExactCurve");
+            var buildCurves = type == null ? null : AccessTools.DeclaredMethod(type, "BuildCrossFlowDragCurves");
+            var evaluate = exactCurve == null ? null : AccessTools.DeclaredMethod(exactCurve, "Evaluate", new[] { typeof(float) });
+            integrated = type != null && exactCurve != null &&
+                MethodContract.Matches(target, "CEE71457308717B50372B9717B277582ED833A73C6B2AE6DBF2C2DBC3B4FA8DC") &&
+                MethodContract.Matches(initializeCurves, "F7874F9182A6A5B1A1CC3D2D361340ACBA51281D09B0A989453D921EEC642B9B") &&
+                MethodContract.Matches(buildCurves, "B5625828A9C6DBC57DCFA36F4AC3047C26C2D608291309ABB18D239B9076A9EA") &&
+                MethodContract.Matches(evaluate, "669EB031BCFC38606758E3F8BA1DFB926A6D4B1F9A8560DF22C68DC7B0986B48") &&
+                !ForeignPatch(target) && !ForeignPatch(initializeCurves) && !ForeignPatch(buildCurves) && !ForeignPatch(evaluate);
+            if (integrated)
+            {
+                unavailable = null;
+                return target;
+            }
+#endif
             if (!MethodContract.Matches(target, Contract) || !MethodContract.Matches(initializeCurves, GeneratorContract))
                 unavailable = "Requires the reviewed FAR crossflow curves.";
             else if (ForeignPatch(target) || ForeignPatch(initializeCurves))
@@ -78,6 +103,13 @@ namespace Soe.Menu
         {
             var target = CheckTarget();
             if (unavailable != null) return;
+#if KOE_RETOOLED_STABLE_FAR
+            if (integrated)
+            {
+                Debug.Log("[KOE FAR Crossflow] Integrated exact curves verified in FAR.");
+                return;
+            }
+#endif
             var harmony = new Harmony(Owner);
             try
             {

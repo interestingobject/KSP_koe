@@ -64,7 +64,11 @@ namespace Soe.Menu
                 .FirstOrDefault(x => x.GetName().Name == "FerramAerospaceResearch");
             var type = assembly == null ? null : assembly.GetType("FerramAerospaceResearch.FARPartGeometry.GeometryMesh");
             var method = type == null ? null : AccessTools.DeclaredMethod(type, "TransformBasis", new[] { typeof(Matrix4x4) });
-            if (!MethodContract.Matches(method, Contract))
+            bool reviewed = MethodContract.Matches(method, Contract);
+#if KOE_RETOOLED_STABLE_FAR
+            reviewed |= MethodContract.Matches(method, "7D3F0137A2EFBBC38FA181BD99CB9EECD3DB69EA22A2CCAFD17970DC0A1F39FD");
+#endif
+            if (!reviewed)
                 unavailable = "Requires the reviewed FAR mesh transform.";
             else
             {
@@ -120,18 +124,28 @@ namespace Soe.Menu
             var output = AccessTools.Field(type, "vertices");
             var bounds = AccessTools.Field(type, "bounds");
             var valid = AccessTools.Field(type, "valid");
-            if (code.Count < 10 || !code[2].LoadsField(matrix) || code[4].opcode != OpCodes.Stloc_0 ||
-                code[5].blocks.Count != 0 || code[5].labels.Count != 0)
+            int entry = 5;
+            bool matrixSelected = code.Count >= 10 && code[2].LoadsField(matrix) &&
+                code[4].opcode == OpCodes.Stloc_0;
+#if KOE_RETOOLED_STABLE_FAR
+            if (MethodContract.Matches(original, "7D3F0137A2EFBBC38FA181BD99CB9EECD3DB69EA22A2CCAFD17970DC0A1F39FD"))
+            {
+                // Retain FAR's selection of the rigid as-built or live matrix.
+                entry = code.FindIndex(i => i.opcode == OpCodes.Stloc_0) + 1;
+                matrixSelected = entry > 0 && entry < code.Count;
+            }
+#endif
+            if (!matrixSelected || code[entry].blocks.Count != 0 || code[entry].labels.Count != 0)
                 throw new InvalidOperationException("Unexpected FAR transform entry.");
             int storeBounds = code.FindIndex(x => x.opcode == OpCodes.Stfld && Equals(x.operand, bounds));
             if (storeBounds < 0 || storeBounds + 1 >= code.Count ||
                 (code[storeBounds + 1].opcode != OpCodes.Leave && code[storeBounds + 1].opcode != OpCodes.Leave_S))
                 throw new InvalidOperationException("Unexpected FAR transform exit.");
             var fallback = generator.DefineLabel();
-            code[5].labels.Add(fallback);
+            code[entry].labels.Add(fallback);
             // This branch is inside the original try block. The original catch,
             // invalid-vertex diagnostics, and module-finally callback remain intact.
-            code.InsertRange(5, new[] {
+            code.InsertRange(entry, new[] {
                 new CodeInstruction(OpCodes.Ldloc_0),
                 new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Ldfld, input),
                 new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Ldfld, output),
