@@ -5,14 +5,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rockmeowstar/KSP_koe/releases/tag/0.18.2">Release 0.18.2</a>
+  <a href="https://github.com/rockmeowstar/KSP_koe/releases/tag/0.18.3">Release 0.18.3</a>
   <img src="docs/badges/ksp.png" height="20" alt="KSP 1.12.5">
   <img src="docs/badges/platform.png" height="20" alt="Windows x64">
   <a href="#tests-and-completed-checks"><img src="docs/badges/release-checks.png" height="20" alt="Release checks passed for a clean install and an upgrade"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.2/KerbalOverEngineering-0.18.2.zip">Download 0.18.2</a> ·
+  <a href="https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.3/KerbalOverEngineering-0.18.3.zip">Download 0.18.3</a> ·
   <a href="https://spacedock.info/mod/4787/KerbalOverengineering%20%28KOE%29">SpaceDock / CKAN</a> ·
   <a href="https://forum.kerbalspaceprogram.com/topic/232077-1125-kerbaloverengineering-koe-performance-optimization-for-ksp-and-its-mods/">Forum</a> ·
   <a href="https://github.com/rockmeowstar/KSP_koe/issues">Report an issue</a>
@@ -20,7 +20,16 @@
 
 KOE improves loading, resource use and flight performance in Kerbal Space Program, with grouped in-game options and optional integrations for popular mods.
 
-## What's new in 0.18.2
+## What's new in 0.18.3
+
+- **KSP1Retooled 1.13.0 stable:** all 29 applicable KOE menu options are supported on the tested Windows runtime. FAR Physics Integration, FAR Texture Memory, Stock Physics Acceleration, and Terrain & Maps are now available.
+- **Mod compatibility:** extended FAR support across 0.16.2 and 0.17 builds, improved cloud, planetary texture and resource lifetimes, and verified Waterfall, Firefly, Parallax, FreeIVA and ShineFix paths.
+- **Additional fixes:** corrected free Scatterer EVA portrait rendering, guarded external BurstPQS startup, and improved KerbalFX particle cleanup.
+- **Validation:** completed stock and full-stack flights and all 17 celestial-body visits. Experimental rendering paths remain opt-in. Linux and macOS in-game verification is pending.
+
+[Retooled compatibility and validation details](src/retooled/FULL_COVERAGE.md)
+
+### 0.18.2
 
 This update continues the work on compatibility across game versions, operating systems and supported mods.
 
@@ -61,7 +70,7 @@ One ZIP supports **KSP 1.12.5** and **KSP1Retooled 1.13 on Unity 6000.7**. KOE d
 ## Install
 
 1. Close KSP. Install [HarmonyKSP](https://github.com/KSPModdingLibs/HarmonyKSP) and [ModuleManager](https://ksp.sarbian.com/jenkins/job/ModuleManager/).
-2. Download [KerbalOverEngineering-0.18.2.zip](https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.2/KerbalOverEngineering-0.18.2.zip) and extract it into the KSP installation directory. The mod folder is `GameData/KerbalOverEngineering`.
+2. Download [KerbalOverEngineering-0.18.3.zip](https://github.com/rockmeowstar/KSP_koe/releases/download/0.18.3/KerbalOverEngineering-0.18.3.zip) and extract it into the KSP installation directory. The mod folder is `GameData/KerbalOverEngineering`.
 3. Start KSP normally. Open the KOE toolbar menu to configure the available categories, then save and restart KSP to apply changes.
 
 **Upgrading.** Move the existing `GameData/KerbalOverEngineering` folder outside `GameData` before extracting. Copy its `PluginData/options.cfg` into the new folder to retain your settings. Also move any separate `GameData/StockOverEngineering` installation outside `GameData`.
