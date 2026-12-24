@@ -7,7 +7,11 @@ namespace Soe.Menu
     // been evaluated. Intervening curve changes therefore remain observable.
     internal sealed class ExactDragPowerCache
     {
+#if KOE_RETOOLED_STABLE_FAR
+        private const int Capacity = 512;
+#else
         private const int Capacity = 128;
+#endif
         private struct Entry { internal long Basis, Exponent; internal double Result; }
         private readonly Entry[] table = new Entry[Capacity];
         private int probes = 64, hits, bypass;
@@ -35,6 +39,11 @@ namespace Soe.Menu
             long key = BitConverter.DoubleToInt64Bits(basis);
             long power = BitConverter.DoubleToInt64Bits(exponent);
             uint hash = unchecked((uint)(key ^ (key >> 32)) * 0x9e3779b9u);
+#if KOE_RETOOLED_STABLE_FAR
+            // Retooled precomputes one drag curve sample per integrator. Keep
+            // entries for different simultaneous samples from evicting each other.
+            hash = unchecked(hash + (uint)(power ^ (power >> 32)) * 0x85ebca6bu);
+#endif
             ref Entry entry = ref table[(int)(hash ^ (hash >> 16)) & (Capacity - 1)];
             bool hit = entry.Basis == key && entry.Exponent == power;
             if (hit) hits++;

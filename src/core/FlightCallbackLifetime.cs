@@ -6,18 +6,29 @@ using KSP.UI.Screens.Flight;
 using Soe.Menu;
 using UnityEngine;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class FlightCallbackLifetime : MonoBehaviour
     {
-        private const string Owner = "StockOverEngineering.FlightCallbackLifetime";
+        private const string Owner = "StockOverEngineering.FlightCallbackLifetime"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         private static MethodInfo settingsChanged, mapExited, runwayLoaded, maneuverChanged;
         private static FieldInfo alarmTypes, alarms, spriteMap, sprites;
         private static int autopilotReleased, navBallReleased, runwayReleased, alarmsReleased;
 
         private void Awake()
         {
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply) { Destroy(this); return; }
+#endif
             if (StartupOptions.Enabled("loading"))
             {
                 var harmony = new Harmony(Owner);
@@ -38,7 +49,11 @@ namespace StockOverEngineering
 
         private static void Install(Harmony harmony)
         {
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply)
+#else
             if (typeof(VesselAutopilotUI).Module.ModuleVersionId != new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba"))
+#endif
                 throw new NotSupportedException("Stock flight subscriptions have not been reviewed for this build.");
 
             settingsChanged = Method(typeof(VesselAutopilotUI), "onGameParametersChanged", Type.EmptyTypes);
@@ -66,12 +81,19 @@ namespace StockOverEngineering
             var method = AccessTools.DeclaredMethod(owner, name, arguments);
             if (method == null || method.IsStatic || method.ReturnType != typeof(void))
                 throw new MissingMethodException(owner.FullName, name);
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.Matches(method)) throw new NotSupportedException(owner.Name + "." + name + " changed");
+#endif
             return method;
         }
 
         private static void Patch(Harmony harmony, Type owner, string postfix)
         {
-            harmony.Patch(Method(owner, "OnDestroy", Type.EmptyTypes),
+            var target = Method(owner, "OnDestroy", Type.EmptyTypes);
+#if KOE_UNIX_COMPANION
+            if (!FlightPatchOwnership.Available(target, owner.Name + " callback cleanup")) return;
+#endif
+            harmony.Patch(target,
                 postfix: new HarmonyMethod(typeof(FlightCallbackLifetime), postfix));
         }
 

@@ -4,12 +4,21 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     internal static class FlightPatchOwnership
     {
         internal static bool Available(MethodBase target, string feature)
         {
+#if KOE_RETOOLED
+            if (!Koe.Retooled.RetooledStableContract.Allows(target)) return false;
+#elif KOE_UNIX_COMPANION
+            if (!UnixStockContract.Matches(target)) return false;
+#endif
             if (target == null)
             {
                 Debug.LogWarning("[SOE Ownership] " + feature + " entry point unavailable");

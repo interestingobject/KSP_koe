@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Security.Cryptography;
 
 namespace Koe.Retooled
 {
@@ -10,16 +11,45 @@ namespace Koe.Retooled
             new Guid("b2313680-0888-48c4-9adc-311fd0c0126e");
         private static readonly Guid ReviewedRc38Assembly =
             new Guid("9e7f7a5c-1656-4821-af82-5f418479932b");
+        private static readonly Guid ReviewedStableAssembly =
+            new Guid("b3526633-53e4-4240-8a13-33f4a5b2bca7");
+
+        internal static bool IsStableAssembly(Assembly assembly)
+        {
+            return assembly.ManifestModule.ModuleVersionId == ReviewedStableAssembly;
+        }
+
+        // The official stable Unix builds use separate gameplay assemblies.
+        // Their distribution identity routes them to the stable payload. Stock
+        // patches still use the stricter reviewed-assembly checks below.
+        internal static bool IsStableDistribution(Assembly assembly)
+        {
+            if (IsStableAssembly(assembly)) return true;
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT) return false;
+            try
+            {
+                using (var file = File.OpenRead(assembly.Location))
+                using (var sha = SHA256.Create())
+                {
+                    string hash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+                    return hash == "036A5098D953CB918EFBD4D54A7C3320FA7803F13EFC9EF4AB20DE6DC290B751" ||
+                           hash == "7A233CEB8243A59495D5F48D5DFCCE2B2853919DA59C929542A9102CA7A5844E" ||
+                           hash == "7D9609B92558896324BA985E21DA3C4EB0FFB7E4F1DE3E9215E2C0B4134C7A21";
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
 
         internal static bool IsReviewedAssembly(Assembly assembly)
         {
-            return assembly.ManifestModule.ModuleVersionId == ReviewedRc41Assembly;
+            return assembly.ManifestModule.ModuleVersionId == ReviewedRc41Assembly || IsStableAssembly(assembly);
         }
 
         internal static bool HasParallaxProfile(Assembly assembly, string directory)
         {
             Guid build = assembly.ManifestModule.ModuleVersionId;
-            if (build != ReviewedRc41Assembly && build != ReviewedRc38Assembly)
+            if (build != ReviewedRc41Assembly && build != ReviewedRc38Assembly && build != ReviewedStableAssembly)
                 return false;
 
             string path = Path.Combine(directory, "runtime-mvid.txt");
@@ -35,7 +65,7 @@ namespace Koe.Retooled
         internal static bool IsReviewedManagedAssembly(Assembly assembly)
         {
             Guid build = assembly.ManifestModule.ModuleVersionId;
-            return build == ReviewedRc38Assembly || build == ReviewedRc41Assembly;
+            return build == ReviewedRc38Assembly || build == ReviewedRc41Assembly || build == ReviewedStableAssembly;
         }
 
         internal static bool HasRetooledTextureLoader(Assembly[] assemblies)

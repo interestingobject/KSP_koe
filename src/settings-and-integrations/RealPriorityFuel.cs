@@ -1,5 +1,5 @@
 using System;
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Soe.Menu
 {
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class RealPriorityFuelStartup : MonoBehaviour
     {
@@ -40,13 +40,17 @@ namespace Soe.Menu
 
     internal static class RealPriorityFuel
     {
-#if KOE_RETOOLED
+#if KOE_RETOOLED && !KOE_RETOOLED_STABLE_FAR
         internal static string UnavailableReason { get { return "Requires the KSP 1.12.5 fuel routing method."; } }
         internal static string RunningStatus { get { return null; } }
 #else
         private const string Owner = "koe.experimental.real-priority-fuel";
         private const string SimulatedOwner = "koe.research.partset-simulated-pull";
+#if KOE_RETOOLED_STABLE_FAR
+        private const string Contract = "A0826A3E0550192D7B8400E807E21F15C4F09FBEDB27FFBECA935401E064C5AE";
+#else
         private const string Contract = "97185BE1034005708C80B9E7BECB7ABA70F6ACFA984785A71CB9616C6AA06047";
+#endif
         private static MethodInfo target;
         private static string unavailable;
         private static bool installed, processed, availabilityChecked, ownershipChecked;

@@ -25,14 +25,14 @@ namespace Koe.Retooled
                 case "lift-projection": case "flight-shock-tangent":
                     return "physics";
                 case "engine-groups": case "priority-fuel": case "resource-mass": case "fuel-index":
-                case "module-slot": case "engine-pose": case "fuel-totals-array":
+                case "module-slot": case "engine-pose": case "fuel-totals-array": case "event-paths":
                     return "parts";
                 case "vertex-bindings": case "particle-effect": case "prefab-fx-unused-velocity":
                     return "rendering";
                 case "pqs-pool": case "terrain-blend": case "maps-cached":
                     return "terrain";
                 case "crew-pause":
-                    return "portraits";
+                    return "loading";
                 default:
                     return "loading";
             }

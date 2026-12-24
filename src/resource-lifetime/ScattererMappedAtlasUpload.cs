@@ -20,7 +20,9 @@ namespace KerbalOverEngineering
 
         private void Awake()
         {
-            if (StartupOptions.Enabled("loading") && SystemInfo.operatingSystemFamily == OperatingSystemFamily.Windows)
+            if (StartupOptions.Enabled("loading") &&
+                (Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.OSXPlayer ||
+                 Application.platform == RuntimePlatform.LinuxPlayer))
             {
                 var assembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(item =>
                     string.Equals(item.GetName().Name, "Scatterer", StringComparison.OrdinalIgnoreCase));
@@ -89,13 +91,15 @@ namespace KerbalOverEngineering
         private static CloudDdsMappedStream OpenAtlas(Texture2D texture, string path, out int bytes)
         {
             bytes = 0;
-            if (texture == null || texture.format != TextureFormat.RGBAHalf || texture.mipmapCount != 1)
+            if (texture == null || texture.format != TextureFormat.RGBAHalf || texture.mipmapCount != 1 ||
+                !SystemInfo.SupportsTextureFormat(texture.format))
                 return null;
             long expected = (long)texture.width * texture.height * 8;
             if (expected <= 0 || expected > int.MaxValue) return null;
             try
             {
-                var file = new CloudDdsMappedStream(path);
+                var file = CloudDdsMappedStream.TryOpen(path);
+                if (file == null) return null;
                 if (file.Length == expected)
                 {
                     bytes = (int)expected;

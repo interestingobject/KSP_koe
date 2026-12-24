@@ -37,8 +37,8 @@ namespace Soe.Menu
         internal const string ScattererRendererValidity = "scatterer-renderer-validity";
         internal const string PqsTangentNormals = "pqs-tangent-normals";
         internal const string MultiCorePhysics = "multi-core-physics";
-        internal const string PhysicsAcceleration = "physics-acceleration";
-        internal const string FarAcceleration = "far-acceleration";
+        internal const string PhysicsAcceleration = OptimizationSettings.PhysicsAccelerationKey;
+        internal const string FarAcceleration = OptimizationSettings.FarAccelerationKey;
         internal const string RadiantVisibilityGraph = "radiant-visibility-graph";
         internal const string AeroPowerCache = "drag-coefficient-cache";
         internal const string SimdHeatProjection = "simd-heat-projection";
@@ -150,7 +150,9 @@ namespace Soe.Menu
         {
             get
             {
-#if KOE_RETOOLED
+#if KOE_RETOOLED_STABLE_FAR
+                return RetooledFarStatus("Soe.Menu.FlightModCompatibility", "FarAvailable");
+#elif KOE_RETOOLED
                 return RetooledPayload("KOE.Retooled.Far.dll.koepayload");
 #else
                 return FlightModCompatibility.FarAvailable;
@@ -162,14 +164,23 @@ namespace Soe.Menu
 
         internal static bool FarIntegrationSupported
         {
-            get { return FarInstalled && File.Exists(Path.Combine(DataDirectory, "Payloads", FarDragCube)); }
+            get
+            {
+#if KOE_RETOOLED_STABLE_FAR
+                return FarInstalled && Koe.Retooled.RetooledDragCubeIntegration.UnavailableReason == null;
+#else
+                return FarInstalled && File.Exists(Path.Combine(DataDirectory, "Payloads", FarDragCube));
+#endif
+            }
         }
 
         internal static bool FarVoxelPoolSupported
         {
             get
             {
-#if KOE_RETOOLED
+#if KOE_RETOOLED_STABLE_FAR
+                return RetooledFarStatus("Soe.FarVoxelPool.Bootstrap", "Available");
+#elif KOE_RETOOLED
                 return RetooledPayload("KOE.Retooled.Far.dll.koepayload");
 #else
                 var helper = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(
@@ -181,10 +192,24 @@ namespace Soe.Menu
             }
         }
 
+#if KOE_RETOOLED_STABLE_FAR
+        private static bool RetooledFarStatus(string type, string property)
+        {
+            var adapter = AppDomain.CurrentDomain.GetAssemblies()
+                .Select(assembly => assembly.GetType(type, false)).FirstOrDefault(found => found != null);
+            var status = adapter?.GetProperty(property, System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            return status != null && true.Equals(status.GetValue(null, null));
+        }
+#endif
+
         internal static bool FarTexturesSupported
         {
             get
             {
+#if KOE_RETOOLED_STABLE_FAR
+                return FarInstalled && Koe.Retooled.RetooledFarTextureRoute.Check();
+#else
                 if (!CommunityInstalled || !FarInstalled) return false;
                 var helper = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(
                     assembly => assembly.GetName().Name == "SoeFarTextureAdmission");
@@ -193,6 +218,7 @@ namespace Soe.Menu
                     .GetMethod("IsSupported", new[] { typeof(string) });
                 if (method == null) return false;
                 return (bool)method.Invoke(null, new object[] { Path.GetFullPath(Path.Combine(DataDirectory, "../..")) });
+#endif
             }
         }
 

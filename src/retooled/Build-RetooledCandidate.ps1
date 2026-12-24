@@ -204,6 +204,8 @@ if ($StockLifecycle) {
         ForEach({ Join-Path $core $_ })
     $lifecycleSources += Join-Path $PSScriptRoot 'RetooledRuntime.cs'
     $lifecycleSources += Join-Path $PSScriptRoot 'RetooledOptions.cs'
+    $lifecycleSources += Join-Path $PSScriptRoot 'RetooledStableContract.cs'
+    $lifecycleSources += Join-Path $repository 'src/settings-and-integrations/MethodContract.cs'
     & $compiler /nologo /noconfig /nostdlib /target:library /optimize+ '/define:KOE_RETOOLED' `
         "/out:$plugins/KOE.Retooled.StockLifecycle.dll" "/reference:$Harmony" $lifecycleReferences $lifecycleSources
     if ($LASTEXITCODE -ne 0) { throw "Retooled stock lifecycle compilation failed ($LASTEXITCODE)" }
@@ -215,6 +217,8 @@ if ($Harmony) {
     $portraitSources = @('RetooledRuntime.cs', 'RetooledOptions.cs', 'RetooledPortraits.cs').
         ForEach({ Join-Path $PSScriptRoot $_ })
     $portraitSources += Join-Path $repository 'src/flight-crew/PortraitFirstFrame.cs'
+    $portraitSources += Join-Path $PSScriptRoot 'RetooledStableContract.cs'
+    $portraitSources += Join-Path $repository 'src/settings-and-integrations/MethodContract.cs'
     & $compiler /nologo /noconfig /nostdlib /target:library /optimize+ '/define:KOE_RETOOLED' `
         "/out:$plugins/KOE.Retooled.Portraits.dll" "/reference:$Harmony" $portraitReferences $portraitSources
     if ($LASTEXITCODE -ne 0) { throw "Retooled portrait compilation failed ($LASTEXITCODE)" }

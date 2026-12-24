@@ -27,6 +27,8 @@ namespace Soe.Menu
     internal sealed class OptimizationSettings
     {
         internal const string PresetKey = "preset";
+        internal const string PhysicsAccelerationKey = "physics-acceleration";
+        internal const string FarAccelerationKey = "far-acceleration";
 #if !KOE_RETOOLED
         private const string PotatoKey = "potato-mode";
         internal PotatoProfile Potato { get; set; }
@@ -91,7 +93,7 @@ namespace Soe.Menu
                     if (Values.ContainsKey(key))
                     {
                         Values[key] = enabled;
-                        if (key == StartupOptions.FarAcceleration) hasFarAcceleration = true;
+                        if (key == FarAccelerationKey) hasFarAcceleration = true;
                     }
                     else if (key.StartsWith(CustomPrefix, StringComparison.Ordinal))
                         custom[key.Substring(CustomPrefix.Length)] = enabled;
@@ -99,9 +101,9 @@ namespace Soe.Menu
             }
             // Earlier 0.18.1 builds used a single switch for both groups.
             bool previousAcceleration;
-            if (!hasFarAcceleration && Values.ContainsKey(StartupOptions.FarAcceleration) &&
-                Values.TryGetValue(StartupOptions.PhysicsAcceleration, out previousAcceleration))
-                Values[StartupOptions.FarAcceleration] = previousAcceleration;
+            if (!hasFarAcceleration && Values.ContainsKey(FarAccelerationKey) &&
+                Values.TryGetValue(PhysicsAccelerationKey, out previousAcceleration))
+                Values[FarAccelerationKey] = previousAcceleration;
             foreach (var module in Modules)
                 if (Preset == OptimizationPreset.Custom || !custom.ContainsKey(module.Key))
                     custom[module.Key] = Values[module.Key];

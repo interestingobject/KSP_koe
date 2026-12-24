@@ -60,7 +60,7 @@ public sealed class SoeScatterResidency : MonoBehaviour
                 Patch(harmony, typeof(ScatterManager), "DominantBodyLoaded", new[] { typeof(string), typeof(bool) },
                       null, "EndBody");
 #endif
-            bool hookSkybox = StockGalaxyCubemap.PreparedPack != null ||
+            bool hookSkybox = StockGalaxyCubemap.HasPreparedPack ||
                 Environment.GetEnvironmentVariable("SOE_PARALLAX_SKYBOX_TEXTURE_LIMIT") == "1";
 #if KOE_RETOOLED
             hookSkybox &= ParallaxSettings.Get("SOE_PARALLAX_STOCK_SKYBOX") == "1";
@@ -176,6 +176,10 @@ public sealed class SoeScatterResidency : MonoBehaviour
         Patch(harmony, typeof(ScatterManager), "OnCameraPreCull", new[] { typeof(Camera) }, "BeforeCull");
         Patch(harmony, typeof(ScatterRenderer), "PreloadMaterialTextures",
               new[] { typeof(MaterialParams).MakeByRefType() }, "BeforePreload");
+#if KOE_RETOOLED_STABLE_SCATTER
+        Patch(harmony, typeof(ScatterRenderer), "SetMaterialTexturesAsync",
+              new[] { typeof(ShaderProperties), typeof(Material) }, "BeforeSetMaterialTexturesAsync");
+#endif
     }
 
     void SceneSwitch(GameScenes _)
@@ -373,6 +377,24 @@ public sealed class SoeScatterResidency : MonoBehaviour
         state.Log("returned to stock after material change");
         return true;
     }
+
+#if KOE_RETOOLED_STABLE_SCATTER
+    static bool BeforeSetMaterialTexturesAsync(ScatterRenderer __instance, ref System.Collections.IEnumerator __result)
+    {
+        // During dormant initialization PreloadMaterialTextures is deliberately
+        // deferred. The stock coroutine assumes those handles already exist.
+        // CaptureBindings and Bind will set these same slots when the body warms.
+        if (!initialising || requesting || active == null || active.Body.bodyName != __instance.planetName)
+            return true;
+        __result = EmptyTextureBindings();
+        return false;
+    }
+
+    static System.Collections.IEnumerator EmptyTextureBindings()
+    {
+        yield break;
+    }
+#endif
 
     static void BeforeCull(ScatterManager __instance, Camera cam)
     {

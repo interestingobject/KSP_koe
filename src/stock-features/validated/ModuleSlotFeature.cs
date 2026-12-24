@@ -15,6 +15,13 @@ public static class ModuleSlotFeature
     public static string Install()
     {
         target = AccessTools.DeclaredMethod(typeof(Part), "ModulesOnUpdate", Type.EmptyTypes);
+#if KOE_RETOOLED
+        var item = AccessTools.DeclaredMethod(typeof(PartModuleList), "get_Item", new[] { typeof(int) });
+        if (!Soe.Menu.MethodContract.Matches(target, "47F67BA8690338AB0CA83286D9D59BDBC6C6F2C22806DA3453661D465B77A321") ||
+            !Soe.Menu.MethodContract.Matches(item, "F86EFE9ABDB5EBFC720A822D4BA9F543E6B0DC2C611CA0301EB5AA9F0B77E274") ||
+            Harmony.GetPatchInfo(item) != null)
+            return "Requires the reviewed Retooled module update route";
+#endif
         if (target == null || Harmony.GetPatchInfo(target) != null)
             return "Stock module update is unavailable or already owned";
         harmony = new Harmony(Owner);
@@ -59,6 +66,24 @@ public static class ModuleSlotFeature
             throw new InvalidOperationException("Unexpected stock module slot layout");
         int first = body.IndexOf(reads[0]);
         int second = body.IndexOf(reads[1]);
+#if KOE_RETOOLED
+        if (first + 1 >= second || second < 3 || second + 1 >= body.Count ||
+            !body[first + 1].LoadsField(moduleEnabled) || body[second - 3].opcode != OpCodes.Ldarg_0 ||
+            !body[second - 2].LoadsField(modules) || body[second - 1].opcode != OpCodes.Ldloc_1 ||
+            !body[second + 1].Calls(update))
+            throw new InvalidOperationException("Unexpected Retooled module update path");
+        var saved = generator.DeclareLocal(typeof(PartModule));
+        body[second - 3].opcode = OpCodes.Ldloc;
+        body[second - 3].operand = saved;
+        for (int index = second - 2; index <= second; index++)
+        {
+            body[index].opcode = OpCodes.Nop;
+            body[index].operand = null;
+        }
+        body.Insert(first + 1, new CodeInstruction(OpCodes.Dup));
+        body.Insert(first + 2, new CodeInstruction(OpCodes.Stloc, saved));
+        return body;
+#else
         if (first + 3 >= second || second < 3 || second + 3 >= body.Count ||
             body[first + 1].opcode != OpCodes.Dup || body[first + 2].opcode != OpCodes.Pop ||
             !body[first + 3].LoadsField(moduleEnabled) || body[second - 3].opcode != OpCodes.Ldarg_0 ||
@@ -78,5 +103,6 @@ public static class ModuleSlotFeature
         body[first + 2].opcode = OpCodes.Stloc;
         body[first + 2].operand = saved;
         return body;
+#endif
     }
 }

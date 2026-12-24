@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using KSP.UI.Screens;
 using UnityEngine;
 
@@ -27,7 +28,17 @@ namespace Soe.Menu
         private static readonly Color Light = new Color32(236, 238, 246, 255);
         private static readonly Color Muted = new Color32(184, 196, 205, 255);
         private enum Section { Stock, Community, Far, Firefly, Parallax, Waterfall, CloudPack, Bugfixes, FreeIva, CameraTools, PlanetShine, Potato }
-        private static bool CloudPackAvailable { get { return StartupOptions.AssemblyInstalled("EVEManager"); } }
+        private static bool CloudPackAvailable
+        {
+            get
+            {
+#if KOE_RETOOLED_STABLE_FAR
+                return StartupOptions.AssemblyInstalled("EVEManager") || StartupOptions.AssemblyInstalled("Scatterer");
+#else
+                return StartupOptions.AssemblyInstalled("EVEManager");
+#endif
+            }
+        }
         private static bool FreeIvaAvailable { get { return StartupOptions.AssemblyInstalled("FreeIva"); } }
         private static bool CameraToolsAvailable { get { return StartupOptions.AssemblyInstalled("CameraTools"); } }
         private const int AtlasColumns = 4;
@@ -149,6 +160,9 @@ namespace Soe.Menu
         private OptimizationSettings profile;
         private Dictionary<string, bool> draft { get { return profile.Values; } }
         private readonly HashSet<string> availableModules = new HashSet<string>(StringComparer.Ordinal);
+#if KOE_RETOOLED_STABLE_FAR
+        private readonly Dictionary<string, string> adapterReasons = new Dictionary<string, string>(StringComparer.Ordinal);
+#endif
         private ModuleOption[] tuning = new ModuleOption[0];
         private Rect area;
         private GUIStyle heading, label, selectedLabel, caption, paragraph, artworkCaption, action;
@@ -333,6 +347,11 @@ namespace Soe.Menu
             farVoxelPoolSupported = farAvailable && StartupOptions.FarVoxelPoolSupported;
             farIntegrationSupported = farAvailable && StartupOptions.FarIntegrationSupported;
             farTexturesSupported = farAvailable && StartupOptions.FarTexturesSupported;
+#if KOE_RETOOLED_STABLE_FAR
+            RefreshRetooledAdapterReasons();
+            planetShineSupported = planetShineAvailable &&
+                AdapterBoolean("KOE.Retooled.Companions", "PlanetShineLighting", "Supported");
+#endif
             SelectSection(Section.Stock);
             sectionScroll = Vector2.zero;
             float width = Math.Min(920, Screen.width - 28);
@@ -729,6 +748,8 @@ namespace Soe.Menu
 
         private static bool CheckPotatoAvailability()
         {
+            if (Application.platform != RuntimePlatform.WindowsPlayer || IntPtr.Size != 8 ||
+                SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D11) return false;
             string original = Environment.GetEnvironmentVariable("KOE_PLAYER_ORIGINAL_ROOT");
             if (string.IsNullOrEmpty(original)) original = KSPUtil.ApplicationRootPath;
             string data = Path.Combine(original, "GameData");
@@ -752,7 +773,9 @@ namespace Soe.Menu
             {
                 DrawListFrame(rect, "Off");
                 GUI.Label(new Rect(rect.x + 11, rect.y + 34, rect.width - 22, 90),
-                    "Potato Mode requires stock KSP and HarmonyKSP without additional GameData mods or expansions.", paragraph);
+                    Application.platform != RuntimePlatform.WindowsPlayer
+                        ? "Potato Mode requires the Windows x64 launcher and Direct3D 11. Portable KOE optimizations remain available."
+                        : "Potato Mode requires Windows x64 with Direct3D 11, stock KSP and HarmonyKSP without additional GameData mods or expansions.", paragraph);
                 return;
             }
             DrawListFrame(rect, "Memory targets (VRAM / RAM)");
@@ -884,8 +907,10 @@ namespace Soe.Menu
             const float textTop = controlTop + controlHeight + 6;
             const float textInset = 8;
             bool supported = IsSupported(entry);
+            bool integrated = IsIntegrated(entry);
             string unavailable = UnsupportedReason(entry);
             string detail = entry.Detail;
+            if (integrated) detail = "Retooled's texture loader already provides compressed FAR textures with no retained readable copy. The built-in route is active.";
             if (!supported) detail += " " + unavailable;
             var description = new GUIContent(detail);
             float width = viewport.width;
@@ -901,11 +926,11 @@ namespace Soe.Menu
             detailScroll = GUI.BeginScrollView(viewport, detailScroll,
                 new Rect(0, 0, width, textTop + textHeight + textInset + tuningHeight), false, overflow);
             bool guiEnabled = GUI.enabled;
-            bool canToggle = supported;
+            bool canToggle = supported && !integrated;
             GUI.enabled = guiEnabled && canToggle;
             bool value = GUI.Toggle(new Rect(7, controlTop, width - 14, controlHeight),
-                canToggle && draft[entry.Key], new GUIContent(canToggle ? "Enabled" : "Unavailable",
-                    supported ? "Toggle " + entry.Name : unavailable));
+                integrated || (canToggle && draft[entry.Key]), new GUIContent(integrated ? "Integrated in Retooled" : canToggle ? "Enabled" : "Unavailable",
+                    integrated ? detail : supported ? "Toggle " + entry.Name : unavailable));
             GUI.enabled = guiEnabled;
             if (canToggle && value != draft[entry.Key])
                 SetOption(entry.Key, value);
@@ -961,8 +986,22 @@ namespace Soe.Menu
                     FarCrossFlow.UnavailableReason == null || FarVoxelPublication.UnavailableReason == null ||
                     FarDebugVoxel.UnavailableReason == null || FarVoxelEdges.UnavailableReason == null);
             if (option.Key == "far-integration") return farIntegrationSupported;
-            if (option.Key == "far-geometry") return farPhysicsSupported || farVoxelPoolSupported;
+            if (option.Key == "far-geometry")
+#if KOE_RETOOLED_STABLE_FAR
+                return farVoxelPoolSupported;
+#else
+                return farPhysicsSupported || farVoxelPoolSupported;
+#endif
             return option.Key == "far-textures" ? farTexturesSupported : farPhysicsSupported;
+        }
+
+        private bool IsIntegrated(Option option)
+        {
+#if KOE_RETOOLED_STABLE_FAR
+            return option.Key == "far-textures" && farTexturesSupported;
+#else
+            return false;
+#endif
         }
 
 #if KOE_RETOOLED
@@ -975,6 +1014,23 @@ namespace Soe.Menu
                 stockOptions.Add("portraits");
             if (StartupOptions.AssemblyInstalled("KOE.Retooled.StockResidency"))
                 stockOptions.Add("loading");
+#if KOE_RETOOLED_STABLE_FAR
+            if (RealPriorityFuel.UnavailableReason == null || Koe.Retooled.RetooledHeatProjection.UnavailableReason == null ||
+                (!StartupOptions.FarInstalled && Koe.Retooled.RetooledDragCubeIntegration.UnavailableReason == null))
+                stockOptions.Add(StartupOptions.PhysicsAcceleration);
+            var modules = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(assembly => assembly.GetName().Name == "KOE.Retooled")
+                ?.GetType("Koe.Retooled.RetooledStockModules", false);
+            var supportsCategory = modules?.GetMethod("SupportsCategory",
+                BindingFlags.Public | BindingFlags.Static);
+            if (supportsCategory != null)
+            {
+                foreach (string category in new[] { "physics", "parts", "rendering", "loading", "terrain" })
+                    if (true.Equals(supportsCategory.Invoke(null, new object[] { category })))
+                        stockOptions.Add(category);
+                return;
+            }
+#endif
             string manifest = Path.Combine(StartupOptions.DataDirectory, "retooled-modules.tsv");
             if (!File.Exists(manifest)) return;
             foreach (string row in File.ReadLines(manifest))
@@ -986,11 +1042,24 @@ namespace Soe.Menu
         }
 #endif
 
-        private static string UnsupportedReason(Option option)
+        private string UnsupportedReason(Option option)
         {
-            if (option.Key == StartupOptions.FarAcceleration) return "Requires a reviewed FAR build on KSP 1.12.5.";
+#if KOE_RETOOLED_STABLE_FAR
+            string adapterReason;
+            if (adapterReasons.TryGetValue(option.Key, out adapterReason)) return adapterReason;
+#endif
+            if (option.Key == StartupOptions.FarAcceleration) return "Requires compatible, reviewed FAR methods.";
 #if KOE_RETOOLED
+#if KOE_RETOOLED_STABLE_FAR
+            if (option.Key == StartupOptions.PhysicsAcceleration)
+                return RealPriorityFuel.UnavailableReason == null || Koe.Retooled.RetooledHeatProjection.UnavailableReason == null ||
+                    (!StartupOptions.FarInstalled && Koe.Retooled.RetooledDragCubeIntegration.UnavailableReason == null)
+                    ? null : "Requires the reviewed Retooled physics methods.";
+            if (option.Key == "far-integration") return Koe.Retooled.RetooledDragCubeIntegration.UnavailableReason;
+            if (option.Key == "far-textures") return Koe.Retooled.RetooledFarTextureRoute.UnavailableReason;
+#else
             if (option.Key == StartupOptions.PhysicsAcceleration) return "Requires the reviewed stock KSP 1.12.5 physics runtime.";
+#endif
             switch (option.Group)
             {
                 case Section.CloudPack:
@@ -1042,6 +1111,83 @@ namespace Soe.Menu
             return "Could not bind the FAR aerodynamic calculation. See KSP.log.";
 #endif
         }
+
+#if KOE_RETOOLED_STABLE_FAR
+        private static Type AdapterType(string assemblyName, string typeName)
+        {
+            var assembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(
+                candidate => candidate.GetName().Name == assemblyName);
+            return assembly?.GetType("Soe.Menu." + typeName, false);
+        }
+
+        private static bool AdapterBoolean(string assemblyName, string typeName, string propertyName)
+        {
+            var property = AdapterType(assemblyName, typeName)?.GetProperty(propertyName,
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            try { return property != null && true.Equals(property.GetValue(null, null)); }
+            catch (TargetInvocationException error)
+            {
+                Debug.LogWarning("[KOE Retooled] " + typeName + ": " + error.GetBaseException().Message);
+                return false;
+            }
+        }
+
+        private static string AdapterReason(string assemblyName, string typeName, string key = null)
+        {
+            var type = AdapterType(assemblyName, typeName);
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            try
+            {
+                if (key != null)
+                {
+                    var method = type?.GetMethod("UnavailableReason", flags);
+                    return method == null ? "The corresponding Retooled adapter is unavailable." :
+                        (string)method.Invoke(null, new object[] { key });
+                }
+                var property = type?.GetProperty("UnavailableReason", flags);
+                return property == null ? "The corresponding Retooled adapter is unavailable." :
+                    (string)property.GetValue(null, null);
+            }
+            catch (TargetInvocationException error) { return error.GetBaseException().Message; }
+        }
+
+        private void RefreshRetooledAdapterReasons()
+        {
+            const string cloud = "KOE.Retooled.Cloud";
+            const string visual = "KOE.Retooled.CloudVisual";
+            const string companion = "KOE.Retooled.Companions";
+            adapterReasons.Clear();
+            adapterReasons[StartupOptions.EveMappedDds] = AdapterReason(cloud, "CloudDdsUpload");
+            adapterReasons[StartupOptions.EveRenderTextureBacking] =
+                Application.platform != RuntimePlatform.WindowsPlayer ||
+                SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D11
+                    ? "Requires Windows and Direct3D 11." : AdapterReason(cloud, "CloudRenderTextureBacking");
+            adapterReasons[StartupOptions.EveCurveBake] = AdapterReason(cloud, "CloudCurveBake");
+            adapterReasons[StartupOptions.EveAlphaNames] = AdapterReason(cloud, "CloudAlphaNames");
+            adapterReasons[StartupOptions.EveTargetLifetime] = AdapterReason(cloud, "CloudTargetLifetime");
+            if (!StartupOptions.AssemblyInstalled("EVEManager"))
+                foreach (string key in new[] { StartupOptions.EveMappedDds, StartupOptions.EveRenderTextureBacking,
+                    StartupOptions.EveCurveBake, StartupOptions.EveAlphaNames, StartupOptions.EveTargetLifetime })
+                    adapterReasons[key] = "Requires Environmental Visual Enhancements.";
+            adapterReasons[StartupOptions.ScattererMotionMatrices] = AdapterReason(cloud, "ScattererMotionMatrices");
+            adapterReasons[StartupOptions.DeferredSsrCleanup] = AdapterReason(cloud, "DeferredSsrFix");
+            adapterReasons[StartupOptions.WetTrees] = AdapterReason(visual, "VisualBugfixes", StartupOptions.WetTrees);
+            adapterReasons[StartupOptions.HorizonSeam] = AdapterReason(visual, "VisualBugfixes", StartupOptions.HorizonSeam);
+            var interior = AdapterType(companion, "OptionalInteriorPatches")?.GetMethod("FreeIvaSupported",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            foreach (string key in new[] { StartupOptions.FreeIvaRenderers, StartupOptions.FreeIvaHatches })
+            {
+                try
+                {
+                    adapterReasons[key] = interior != null && true.Equals(interior.Invoke(null, new object[] { key }))
+                        ? null : "Requires the reviewed FreeIVA method.";
+                }
+                catch (TargetInvocationException error) { adapterReasons[key] = error.GetBaseException().Message; }
+            }
+            adapterReasons[StartupOptions.CameraToolbar] = AdapterBoolean(companion, "CameraToolsToolbar", "Supported")
+                ? null : "Requires compatible CameraTools toolbar callbacks.";
+        }
+#endif
 
         private void DrawFooter(Rect rect)
         {
@@ -1143,7 +1289,7 @@ namespace Soe.Menu
             {
                 var tile = new Rect(rect.x + 14, rect.y + 5, 36, 36);
                 var option = Options[optionIndex];
-                GUI.DrawTexture(tile, IsSupported(option) && draft[option.Key] ? greenTile : grayTile);
+                GUI.DrawTexture(tile, IsIntegrated(option) || (IsSupported(option) && draft[option.Key]) ? greenTile : grayTile);
                 DrawGlyph(new Rect(tile.x + 3, tile.y + 3, 28, 28), option.Icon);
                 textLeft = tile.xMax + 8;
             }

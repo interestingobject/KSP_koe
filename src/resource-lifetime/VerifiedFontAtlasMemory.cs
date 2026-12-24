@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Stopwatch = System.Diagnostics.Stopwatch;
 #if !KOE_RETOOLED
 using Soe.Menu;
@@ -39,7 +40,8 @@ public sealed class VerifiedFontAtlasMemory : MonoBehaviour
         if (!Koe.Retooled.RetooledOptions.Enabled("loading") ||
             !Koe.Retooled.RetooledRuntime.IsSupported(Versioning.version_major, Versioning.version_minor,
                 Application.unityVersion, AppDomain.CurrentDomain.GetAssemblies()) ||
-            Application.platform != RuntimePlatform.WindowsPlayer)
+            (Application.platform != RuntimePlatform.WindowsPlayer && Application.platform != RuntimePlatform.OSXPlayer &&
+             Application.platform != RuntimePlatform.LinuxPlayer))
 #else
         if (!StartupOptions.Enabled("loading") || Application.platform != RuntimePlatform.WindowsPlayer)
 #endif
@@ -137,8 +139,20 @@ public sealed class VerifiedFontAtlasMemory : MonoBehaviour
 
     internal static unsafe byte[] Hash(void* input, int length)
     {
-        var output = new byte[32];
-        return BCryptHash(Sha256Provider, IntPtr.Zero, 0, input, length, output, output.Length) == 0 ? output : null;
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+        {
+            var output = new byte[32];
+            try
+            {
+                if (BCryptHash(Sha256Provider, IntPtr.Zero, 0, input, length, output, output.Length) == 0)
+                    return output;
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+        }
+        using (var stream = new UnmanagedMemoryStream((byte*)input, length))
+        using (var sha = SHA256.Create())
+            return sha.ComputeHash(stream);
     }
 
     private static double ElapsedMs(long start, long end)

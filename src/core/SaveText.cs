@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     // Handles the unambiguous form written by the stock save writer.
     // The caller delegates all other syntax to the existing reader.

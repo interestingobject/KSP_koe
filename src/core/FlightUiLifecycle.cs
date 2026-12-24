@@ -8,16 +8,27 @@ using KSP.UI;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     [KSPAddon(KSPAddon.Startup.Instantly, true)]
     public sealed class FlightUiLifecycle : MonoBehaviour
     {
-        const string Owner = "StockOverEngineering.Stock.FlightUiLifecycle";
+        const string Owner = "StockOverEngineering.Stock.FlightUiLifecycle"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         static int destroyed;
 
         void Awake()
         {
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply) { Destroy(this); return; }
+#endif
             var dependency = Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "000_Harmony", "0Harmony.dll");
             try
             {
@@ -35,13 +46,15 @@ namespace StockOverEngineering
 
         static void Install()
         {
+            var target = AccessTools.DeclaredMethod(typeof(UIMasterController), "OnSceneChange");
 #if KOE_RETOOLED
-            if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(UIMasterController).Assembly))
+            if (!Koe.Retooled.RetooledStableContract.Allows(target))
+#elif KOE_UNIX_COMPANION
+            if (!UnixStockContract.Matches(target))
 #else
             if (typeof(UIMasterController).Module.ModuleVersionId != new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba"))
 #endif
                 throw new NotSupportedException("UI scene cleanup has not been reviewed for this game assembly");
-            var target = AccessTools.DeclaredMethod(typeof(UIMasterController), "OnSceneChange");
             if (target == null || Harmony.GetPatchInfo(target) != null)
                 throw new NotSupportedException("UI scene cleanup unavailable or already patched");
 

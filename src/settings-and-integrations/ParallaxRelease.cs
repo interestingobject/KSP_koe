@@ -21,6 +21,9 @@ public sealed class SoeParallaxRelease : MonoBehaviour
     static MethodInfo toolbarStart;
     Task<string> jool;
     Task<string> stockGalaxy;
+#if KOE_RETOOLED_STABLE_SKYBOX
+    Task<string> stockGalaxyHdr;
+#endif
     internal static string DistantProfileDirectory { get; private set; }
 
     public static void CheckCompatibility()
@@ -121,6 +124,12 @@ public sealed class SoeParallaxRelease : MonoBehaviour
             release.jool = Task.Run(() => PrepareJool(directory, data));
         if (prepareGalaxy)
             release.stockGalaxy = Task.Run(() => StockGalaxyCubemap.PrepareStockPack(data, directory, galaxyManifest));
+#if KOE_RETOOLED_STABLE_SKYBOX
+        var hdrManifest = Path.Combine(directory, "stock-galaxy-hdr.tsv");
+        if (prepareGalaxy && File.Exists(hdrManifest))
+            release.stockGalaxyHdr = release.stockGalaxy.ContinueWith(_ =>
+                StockGalaxyCubemap.PrepareStockPack(data, directory, hdrManifest, true), TaskScheduler.Default);
+#endif
         host.AddComponent<SoeSharedScatterMeshesBootstrap>();
         host.AddComponent<SoeStockGasGiantMaterialSlots>();
         release.StartCoroutine(release.WaitForMainMenu());
@@ -252,6 +261,16 @@ public sealed class SoeParallaxRelease : MonoBehaviour
             else StockGalaxyCubemap.PreparedPack = stockGalaxy.Result;
             stockGalaxy = null;
         }
+#if KOE_RETOOLED_STABLE_SKYBOX
+        if (stockGalaxyHdr != null)
+        {
+            while (!stockGalaxyHdr.IsCompleted)
+                yield return null;
+            if (stockGalaxyHdr.IsFaulted) Debug.LogException(stockGalaxyHdr.Exception);
+            else StockGalaxyCubemap.PreparedHdrPack = stockGalaxyHdr.Result;
+            stockGalaxyHdr = null;
+        }
+#endif
         gameObject.AddComponent<SoeScatterResidency>();
     }
 

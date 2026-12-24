@@ -21,7 +21,9 @@ namespace KerbalOverEngineering
 
         private void Awake()
         {
-            if (StartupOptions.Enabled("eve-mapped-dds") && SystemInfo.operatingSystemFamily == OperatingSystemFamily.Windows)
+            if (StartupOptions.Enabled("eve-mapped-dds") &&
+                (Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.OSXPlayer ||
+                 Application.platform == RuntimePlatform.LinuxPlayer))
             {
                 var type = AppDomain.CurrentDomain.GetAssemblies()
                     .Where(assembly => assembly.GetName().Name == "Atmosphere")
@@ -66,7 +68,7 @@ namespace KerbalOverEngineering
 
         private static unsafe bool LoadTexture(string __0, ref Texture __result)
         {
-            if (string.IsNullOrEmpty(__0)) return true;
+            if (string.IsNullOrEmpty(__0) || !SystemInfo.SupportsTextureFormat(TextureFormat.R16)) return true;
             string path = Path.Combine(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"), __0);
             using (var map = OpenFile(path))
             {
@@ -104,10 +106,7 @@ namespace KerbalOverEngineering
 
         private static CloudDdsMappedStream OpenFile(string path)
         {
-            try { return new CloudDdsMappedStream(path); }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-            catch (NotSupportedException) { return null; }
+            return CloudDdsMappedStream.TryOpen(path);
         }
 
         internal static bool TryGetPixels(CloudDdsMappedStream map, out int width, out int height,

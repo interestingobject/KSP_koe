@@ -12,6 +12,7 @@ namespace Koe.Retooled
     {
         private const string Owner = "koe.retooled.flight-passes.shock-tangent";
         private const string ReviewedIl = "2584979A4BBCFF678C8AE116BF58F9DF8ED78496F2ED758439B22ED8C2CC2BA7";
+        private const string ReviewedStableIl = "45039E372FE7C9600A22ED604E7ED0F58163270A45BA41CD7554D610C656BCF0";
         private static readonly Type[] Parameters =
             { typeof(OcclusionData), typeof(double), typeof(double), typeof(double) };
         private static readonly FieldInfo Angle = AccessTools.DeclaredField(typeof(OcclusionCone), "shockAngle");
@@ -24,11 +25,13 @@ namespace Koe.Retooled
         {
             if (!OptedIn(optionsPath))
                 return "Enable flight-shock-tangent=true to test";
-            if (!RetooledRuntime.IsReviewedAssembly(typeof(OcclusionCone).Assembly))
+            if (!RetooledStableContract.Available(typeof(OcclusionCone).Assembly))
                 return "Unreviewed game assembly";
 
             var setup = AccessTools.DeclaredMethod(typeof(OcclusionCone), "Setup", Parameters);
-            if (setup == null || setup.ReturnType != typeof(void) || !MatchesReviewedBody(setup))
+            if (setup == null || setup.ReturnType != typeof(void) ||
+                !(RetooledRuntime.IsReviewedAssembly(typeof(OcclusionCone).Assembly)
+                    ? MatchesReviewedBody(setup) : RetooledStableContract.Allows(setup)))
                 return "Unreviewed convection method";
             var existing = Harmony.GetPatchInfo(setup);
             if (existing != null && existing.Owners.Count != 0)
@@ -52,7 +55,11 @@ namespace Koe.Retooled
 
         private static bool OptedIn(string path)
         {
+#if KOE_RETOOLED_STABLE_SHOCK
+            bool enabled = true;
+#else
             bool enabled = false;
+#endif
             if (!File.Exists(path))
                 return enabled;
             foreach (string line in File.ReadLines(path))
@@ -72,7 +79,11 @@ namespace Koe.Retooled
             if (body == null)
                 return false;
             using (var hash = SHA256.Create())
-                return BitConverter.ToString(hash.ComputeHash(body.GetILAsByteArray())).Replace("-", "") == ReviewedIl;
+            {
+                string expected = RetooledRuntime.IsStableAssembly(typeof(OcclusionCone).Assembly)
+                    ? ReviewedStableIl : ReviewedIl;
+                return BitConverter.ToString(hash.ComputeHash(body.GetILAsByteArray())).Replace("-", "") == expected;
+            }
         }
 
         private static IEnumerable<CodeInstruction> ReplaceTangent(IEnumerable<CodeInstruction> instructions)

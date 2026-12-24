@@ -15,12 +15,20 @@ using ColliderId = UnityEngine.EntityId;
 using ColliderId = System.Int32;
 #endif
 
+#if KOE_UNIX_COMPANION
+namespace Koe.UnixManaged
+#else
 namespace StockOverEngineering
+#endif
 {
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class FlightResourceLifetime : MonoBehaviour
     {
-        const string Owner = "StockOverEngineering.Stock.FlightResourceLifetime";
+        const string Owner = "StockOverEngineering.Stock.FlightResourceLifetime"
+#if KOE_UNIX_COMPANION
+            + UnixStockContract.OwnerSuffix
+#endif
+            ;
         static readonly ConditionalWeakTable<Part, HashSet<Material>> Owned =
             new ConditionalWeakTable<Part, HashSet<Material>>();
         static readonly HashSet<Material> Pending = new HashSet<Material>();
@@ -43,6 +51,9 @@ namespace StockOverEngineering
 
         void Awake()
         {
+#if KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply) { Destroy(this); return; }
+#endif
             try
             {
                 Assembly.LoadFrom(Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "000_Harmony", "0Harmony.dll"));
@@ -71,7 +82,9 @@ namespace StockOverEngineering
         static void Install()
         {
 #if KOE_RETOOLED
-            if (!Koe.Retooled.RetooledRuntime.IsReviewedAssembly(typeof(Part).Assembly))
+            if (!Koe.Retooled.RetooledStableContract.Available(typeof(Part).Assembly))
+#elif KOE_UNIX_COMPANION
+            if (!UnixStockContract.ShouldApply)
 #else
             if (typeof(Part).Module.ModuleVersionId != new Guid("4b449f28-41f8-4227-adfa-ad3149c8fdba"))
 #endif

@@ -21,6 +21,12 @@ namespace Soe.Menu
             var scale = AccessTools.DeclaredMethod(type, "ApplyForces", Type.EmptyTypes);
             Install(accumulate, "Accumulate", "7A814B56715B9286AD25A8EB735B38D7BECC62AA980953A5FF7BE84C219C51F8");
             Install(scale, "ScalePressure", "1CA01A5229C79275784A11C1D3D62864C6AFD5F92DED8EC610E2A25939B3F705");
+#if KOE_RETOOLED_STABLE_FAR
+            var hydro = assembly.GetType("FerramAerospaceResearch.FARAeroComponents.VesselHydrodynamics", false);
+            if (hydro != null)
+                Install(AccessTools.DeclaredMethod(type, "ApplyForces", new[] { hydro }), "ScalePressure",
+                    "3799D2D56356AA2D6B5355A2E87272370A7EBA586E3D49926D48294DCC8A5E4B");
+#endif
         }
 
         private static void Install(MethodInfo target, string rewrite, string fingerprint)

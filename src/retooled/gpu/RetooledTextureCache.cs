@@ -72,11 +72,12 @@ namespace Koe.Retooled
             DontDestroyOnLoad(gameObject);
             GL.IssuePluginEvent(callback, 0);
             var stats = new int[StatCount];
-            while (read(stats, StatCount) >= 0 && stats[0] == Pending)
+            int result;
+            while ((result = read(stats, StatCount)) >= 0 && stats[0] == Pending)
                 yield return null;
-            if (stats[0] != 0)
+            if (result < 0 || stats[0] != 0)
             {
-                Debug.LogWarning(Log + "Install status " + stats[0]);
+                Debug.LogWarning(Log + "Install status " + (result < 0 ? result : stats[0]));
                 yield break;
             }
             Debug.Log(Log + "context protection active, previous=" + (stats[28] != 0));
@@ -110,6 +111,8 @@ namespace Koe.Retooled
                 throw new InvalidOperationException("The Direct3D 11 render callback was unavailable.");
 
             var prepare = Bind<Prepare>(module, "SoePrepareExactStockTextureCache");
+            string work = Path.Combine(KSPUtil.ApplicationRootPath, "KOE-cache", "retooled", "texture-work");
+            Directory.CreateDirectory(work);
             var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
             try
             {
@@ -117,7 +120,7 @@ namespace Koe.Retooled
                 IntPtr native = texture.GetNativeTexturePtr();
                 Marshal.ThrowExceptionForHR(prepare(native,
                     Path.Combine(directory, "stock-render-texture-catalog.tsv"),
-                    Path.Combine(Path.GetTempPath(), "koe-retooled-mips-" + Guid.NewGuid().ToString("N") + ".tmp"),
+                    Path.Combine(work, "mips-" + Guid.NewGuid().ToString("N") + ".tmp"),
                     Path.Combine(directory, "stock-worker-texture-catalog.tsv")));
             }
             finally { Destroy(texture); }

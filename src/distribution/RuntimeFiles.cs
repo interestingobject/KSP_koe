@@ -5,6 +5,46 @@ using System.Security.Cryptography;
 
 namespace Koe.Distribution
 {
+    internal enum RuntimeHost { Windows, MacOS, Linux, Other }
+
+    internal static class RuntimePlatformPolicy
+    {
+        internal static RuntimeHost Detect(UnityEngine.RuntimePlatform platform)
+        {
+            switch (platform)
+            {
+                case UnityEngine.RuntimePlatform.WindowsPlayer: return RuntimeHost.Windows;
+                case UnityEngine.RuntimePlatform.OSXPlayer: return RuntimeHost.MacOS;
+                case UnityEngine.RuntimePlatform.LinuxPlayer: return RuntimeHost.Linux;
+                default: return RuntimeHost.Other;
+            }
+        }
+
+        internal static bool IsUnix(RuntimeHost host)
+        {
+            return host == RuntimeHost.MacOS || host == RuntimeHost.Linux;
+        }
+
+        // These standalone plugins have no managed rendering fallback. Mixed
+        // integrations such as Waterfall keep their managed hooks on Unix.
+        internal static bool AllowsPlugin(RuntimeHost host, string relative)
+        {
+            if (relative == "Plugins/KOE.UnixManagedLifetime.dll") return IsUnix(host);
+            if (host == RuntimeHost.Windows) return true;
+            switch (relative)
+            {
+                case "Plugins/SOE.KoeCandidate.Rendering.InstancedPointLights.dll":
+                case "Plugins/SOE.KoeCandidate.Rendering.ShaderConstantUpdates.dll":
+                case "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll":
+                case "Plugins/SOE.KoeCandidate.Stock.NativeTextureEncoder.dll":
+                case "Plugins/KOE.Retooled.PointLights.dll":
+                case "Plugins/KOE.Retooled.Shadow.dll":
+                    return false;
+                default: return true;
+            }
+        }
+    }
+
     sealed class RuntimeFiles
     {
         const string Index = "files.tsv";
@@ -30,7 +70,7 @@ namespace Koe.Distribution
             public string Digest;
         }
 
-        public static RuntimeFiles Open(string mod, string game, string lane)
+        public static RuntimeFiles Open(string mod, string game, string lane, RuntimeHost host)
         {
             bool stock = lane == "1.12.5";
             string runtimes = Path.Combine(mod, "PluginData", "Runtimes");
@@ -50,18 +90,18 @@ namespace Koe.Distribution
                 bool packaged = requested == "V512R2048" ||
                     (requested == "V256R1024" && File.Exists(Path.Combine(epicSource, Index))) ||
                     (requested == "V128R1024" && File.Exists(Path.Combine(legendarySource, Index)));
-                if (stock && packaged && IsStockGameData(game) && IsPreparedPlayer(game, requested))
+                if (host == RuntimeHost.Windows && stock && packaged && IsStockGameData(game) && IsPreparedPlayer(game, requested))
                     profile = requested;
                 else
                 {
-                    if (IsPreparedPlayer(game, stagedProfile))
+                    if (host == RuntimeHost.Windows && IsPreparedPlayer(game, stagedProfile))
                         throw new InvalidOperationException("Prepared Potato player failed the runtime compatibility check.");
                     UnityEngine.Debug.LogWarning("[KOE Potato] Unsafe or unsupported startup; resetting " + requested + " to Off.");
                     SetPotatoMode(optionsSource, "Off");
                     SetPotatoMode(Path.Combine(mod, Options), "Off");
                 }
             }
-            if (IsPreparedPlayer(game, stagedProfile) && profile != stagedProfile)
+            if (host == RuntimeHost.Windows && IsPreparedPlayer(game, stagedProfile) && profile != stagedProfile)
                 throw new InvalidOperationException("Prepared Potato player has inconsistent startup settings.");
             if (hasProfileRuntimes)
             {
@@ -101,10 +141,14 @@ namespace Koe.Distribution
                 if (verify ? !Matches(path, entry.Digest) : !File.Exists(path))
                     CopyVerified(Inside(source, entry.Relative + ".koefile"), path, entry.Digest);
                 // Potato profiles disable shadow rendering. Avoid starting the shadow batcher's extra D3D11 device.
-                if (plugin && !(potatoBudget &&
+                if (plugin && RuntimePlatformPolicy.AllowsPlugin(host, entry.Relative) && !(potatoBudget &&
                     entry.Relative == "Plugins/SOE.KoeCandidate.Rendering.ShadowDrawBatching.dll") &&
                     !(epicStock && ExternalModPlugins.Contains(Path.GetFileNameWithoutExtension(entry.Relative))))
                     files.Plugins.Add(path);
+                else if (plugin && !RuntimePlatformPolicy.AllowsPlugin(host, entry.Relative) &&
+                    entry.Relative != "Plugins/KOE.UnixManagedLifetime.dll")
+                    UnityEngine.Debug.Log("[KOE Runtime] " + Path.GetFileNameWithoutExtension(entry.Relative) +
+                        " requires the Windows native backend; retaining the game's original path.");
             }
             if (repairIndex) CopyVerified(index, cachedIndex, digest);
             ShareStockAssets(mod, target, stock ? entries : null, potatoBudget);

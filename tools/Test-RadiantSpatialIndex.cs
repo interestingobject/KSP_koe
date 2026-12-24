@@ -25,6 +25,15 @@ internal static class RadiantSpatialIndexTest
     {
         double left = (double)(-source.X) + target.Left, right = (double)(-source.X) + target.Right;
         double negX = 0.0 - (double)source.ExtentX;
+#if KOE_RETOOLED_STABLE_FAR
+        double bottom = (double)(-source.Y) + target.Bottom, top = (double)(-source.Y) + target.Top;
+        double negY = 0.0 - (double)source.ExtentY;
+        double area = (right - left) * (top - bottom);
+        if (right < negX || left > source.ExtentX || top < negY || bottom > source.ExtentY || area == 0.0) return 0.0;
+        double x = Math.Max(0.0, Math.Min(source.ExtentX, right) - Math.Max(negX, left));
+        double y = Math.Max(0.0, Math.Min(source.ExtentY, top) - Math.Max(negY, bottom));
+        return x * y / area;
+#else
         if ((!(right >= negX) || !(left <= (double)source.ExtentX)) && (!body || right < negX || left > (double)source.ExtentX)) return 0.0;
         double bottom = (double)(-source.Y) + target.Bottom, top = (double)(-source.Y) + target.Top;
         double negY = 0.0 - (double)source.ExtentY;
@@ -36,6 +45,7 @@ internal static class RadiantSpatialIndexTest
         if (x < 0) x = 0;
         if (y < 0) y = 0;
         return x * y / area;
+#endif
     }
 
     private static void Original(Fixture fixture)
@@ -48,7 +58,11 @@ internal static class RadiantSpatialIndexTest
             {
                 double value = Coverage(fixture.Parts[i], fixture.Parts[fixture.Visible[j]], fixture.Body);
                 if (!double.IsNaN(value)) area -= value;
+#if KOE_RETOOLED_STABLE_FAR
+                if (!(area > .001)) { area = 0.0; break; }
+#else
                 if (area < .001) { area = 0.0; break; }
+#endif
             }
             fixture.Reference[i] = area;
             if (!(area <= 0.0)) fixture.Visible[visible++] = i;

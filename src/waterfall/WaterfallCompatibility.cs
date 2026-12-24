@@ -29,7 +29,8 @@ namespace WaterfallWork
         public static void Initialize()
         {
 #if KOE_RETOOLED
-            if (Environment.GetEnvironmentVariable("KOE_RETOOLED_WATERFALL_NATIVE_BATCH") == "1")
+            if (Application.platform == RuntimePlatform.WindowsPlayer && IntPtr.Size == 8 &&
+                Environment.GetEnvironmentVariable("KOE_RETOOLED_WATERFALL_NATIVE_BATCH") == "1")
             {
                 try { BindBatch(); }
                 catch (Exception error)
@@ -40,12 +41,16 @@ namespace WaterfallWork
                 }
             }
 #else
-            try { BindBatch(); }
-            catch (Exception error)
+            if (Application.platform == RuntimePlatform.WindowsPlayer && IntPtr.Size == 8)
             {
-                new Harmony(BatchOwner).UnpatchAll(BatchOwner);
-                Debug.LogWarning("[KOE Waterfall] Batching unavailable: " + error);
+                try { BindBatch(); }
+                catch (Exception error)
+                {
+                    new Harmony(BatchOwner).UnpatchAll(BatchOwner);
+                    Debug.LogWarning("[KOE Waterfall] Batching unavailable: " + error);
+                }
             }
+            else Debug.Log("[KOE Waterfall] Portable managed integration; native batching is Windows-only.");
 #endif
             try { BindLifetime(); }
             catch (Exception error)

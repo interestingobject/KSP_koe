@@ -25,7 +25,9 @@ namespace Koe.Retooled
             {
                 if (Application.unityVersion != "6000.7.0b11" ||
                     !RetooledRuntime.IsSupportedVersion(Versioning.version_major, Versioning.version_minor,
-                        Application.unityVersion) || !RetooledRuntime.IsReviewedManagedAssembly(typeof(GameDatabase).Assembly))
+                        Application.unityVersion) ||
+                    (!RetooledRuntime.IsReviewedManagedAssembly(typeof(GameDatabase).Assembly) &&
+                     !RetooledStableContract.PortableSupported))
                     return;
 
                 var restock = AppDomain.CurrentDomain.GetAssemblies()
@@ -43,6 +45,8 @@ namespace Koe.Retooled
                     blacklist.ReturnType != typeof(void) || start == null || !start.IsStatic || start.ReturnType != pipeline ||
                     Harmony.GetPatchInfo(start) != null)
                     throw new NotSupportedException("The ReStock or DDS startup path has changed.");
+                if (RetooledStableContract.PortableSupported && !RetooledStableContract.Allows(start))
+                    throw new NotSupportedException("The stable Unix DDS startup contract has changed.");
 
                 var harmony = new Harmony(PatchId);
                 try

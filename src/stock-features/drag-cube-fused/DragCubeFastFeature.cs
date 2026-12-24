@@ -83,6 +83,12 @@ public static class DragCubeFastFeature
         var surface = AccessTools.DeclaredMethod(typeof(PhysicsGlobals), "DragCurveValue");
         var exponentiation = AccessTools.DeclaredMethod(typeof(Mathf), "Pow", new[] { typeof(float), typeof(float) });
         var directions = AccessTools.DeclaredField(typeof(DragCubeList), "faceDirections");
+#if KOE_RETOOLED
+        if (!Soe.Menu.MethodContract.Matches(target, "ED5F4F83F5C40F948D8726443B2B7D63A5FCFC70D8D57EA8D593A277FD77AB08") ||
+            !Soe.Menu.MethodContract.Matches(curve, "F309F47BA93D487F353A71972F6AAC7CAD9C9E892D176CE6832859013D57D6E8") ||
+            !Soe.Menu.MethodContract.Matches(surface, "417FA49A9CED751B892D524C83896FBDA2026542DB13B3E4131E7BFFDB8EF27E"))
+            return "Requires the reviewed legacy drag-cube entry point retained by Retooled";
+#endif
         if (target == null || curve == null || surface == null || exponentiation == null ||
             directions == null || directions.FieldType != typeof(Vector3[]) ||
             Harmony.GetPatchInfo(target) != null || Harmony.GetPatchInfo(curve) != null ||

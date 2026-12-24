@@ -36,6 +36,11 @@ public sealed class PqsDormantBuffers
         if (ReferenceEquals(quad.vertNormals, deferredNormals)) quad.vertNormals = (Vector3[])normals.Clone();
     }
 
+    internal bool IsDeferred(PQ quad)
+    {
+        return ReferenceEquals(quad.verts, deferredVertices) || ReferenceEquals(quad.vertNormals, deferredNormals);
+    }
+
     public static unsafe bool Equal(Vector3[] actual, Vector3[] expected)
     {
         if (actual == null || expected == null || actual.Length != expected.Length) return false;

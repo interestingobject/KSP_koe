@@ -21,6 +21,20 @@ internal static class StockGalaxyCubemap
 #endif
     static readonly string ExperimentalPack = Environment.GetEnvironmentVariable("SOE_PARALLAX_STOCK_CUBEMAP");
     internal static string PreparedPack;
+#if KOE_RETOOLED_STABLE_SKYBOX
+    internal static string PreparedHdrPack;
+#endif
+    internal static bool HasPreparedPack
+    {
+        get
+        {
+#if KOE_RETOOLED_STABLE_SKYBOX
+            return PreparedPack != null || PreparedHdrPack != null;
+#else
+            return PreparedPack != null;
+#endif
+        }
+    }
     static WeakReference ownedCube;
     static string ownedPack;
     static readonly MethodInfo Persistent = AccessTools.DeclaredMethod(typeof(UnityEngine.Object), "IsPersistent");
@@ -35,18 +49,29 @@ internal static class StockGalaxyCubemap
     {
         string pack = ExperimentalPack ?? PreparedPack;
         bool mainMenu = HighLogic.LoadedScene == GameScenes.MAINMENU;
+#if KOE_RETOOLED_STABLE_SKYBOX
+        if ((!HasPreparedPack && ExperimentalPack == null) || skybox == null || Persistent == null ||
+            !(mainMenu || HighLogic.LoadedSceneIsFlight || HighLogic.LoadedScene == GameScenes.TRACKSTATION))
+            return false;
+#else
         if (String.IsNullOrEmpty(pack) || skybox == null || Persistent == null ||
             !(mainMenu || HighLogic.LoadedSceneIsFlight || HighLogic.LoadedScene == GameScenes.TRACKSTATION))
             return false;
         if (!mainMenu && SkyboxControl.alreadyGenerated)
             return true;
+#endif
 
         Cubemap cube = null;
         try
         {
-            var format = IdentifyStockFaces(skybox);
+            TextureFormat faceFormat;
+            var format = IdentifyStockFaces(skybox, out faceFormat);
             if (format == GraphicsFormat.None)
                 return false;
+#if KOE_RETOOLED_STABLE_SKYBOX
+            pack = ExperimentalPack ?? (faceFormat == TextureFormat.BC6H ? PreparedHdrPack : PreparedPack);
+            if (String.IsNullOrEmpty(pack)) return false;
+#endif
             var current = SkyboxControl.cubeMap;
             if (current != null && ownedCube != null && ReferenceEquals(ownedCube.Target, current) &&
                 String.Equals(ownedPack, pack, StringComparison.OrdinalIgnoreCase) && current.graphicsFormat == format)
@@ -67,7 +92,7 @@ internal static class StockGalaxyCubemap
             {
                 Size = Width,
                 MipCount = MipCount,
-                Format = (ExtendedTextureFormat)FaceFormat,
+                Format = (ExtendedTextureFormat)faceFormat,
                 Linear = !GraphicsFormatUtility.IsSRGBFormat(format),
                 Readable = false
             };
@@ -77,6 +102,10 @@ internal static class StockGalaxyCubemap
                 throw new InvalidDataException("Stock skybox cube format changed during GPU upload");
             UnityEngine.Object.DontDestroyOnLoad(cube);
             SkyboxControl.cubeMap = cube;
+#if KOE_RETOOLED_STABLE_SKYBOX
+            if (current != null && ownedCube != null && ReferenceEquals(ownedCube.Target, current))
+                UnityEngine.Object.Destroy(current);
+#endif
             ownedCube = new WeakReference(cube);
             ownedPack = pack;
             if (!mainMenu) SkyboxControl.alreadyGenerated = true;
@@ -92,7 +121,7 @@ internal static class StockGalaxyCubemap
         }
     }
 
-    internal static string PrepareStockPack(string data, string directory, string manifest)
+    internal static string PrepareStockPack(string data, string directory, string manifest, bool hdr = false)
     {
         const int FaceBytes = CubeBytes / 6;
         string temporary = null;
@@ -107,7 +136,13 @@ internal static class StockGalaxyCubemap
             string cache = Path.Combine(directory, "Cache");
 #endif
             Directory.CreateDirectory(cache);
-            var path = Path.Combine(cache, "stock-galaxy-4096." + FaceFormat.ToString().ToLowerInvariant());
+            TextureFormat faceFormat = FaceFormat;
+            string sourceName = "sharedassets2.assets.resS";
+#if KOE_RETOOLED_STABLE_SKYBOX
+            faceFormat = hdr ? TextureFormat.BC6H : TextureFormat.BC7;
+            if (hdr) sourceName = "resources.assets.resS";
+#endif
+            var path = Path.Combine(cache, "stock-galaxy-4096." + faceFormat.ToString().ToLowerInvariant());
             using (var sha = SHA256.Create())
                 if (File.Exists(path) && new FileInfo(path).Length == CubeBytes)
                     using (var existing = File.OpenRead(path))
@@ -116,7 +151,7 @@ internal static class StockGalaxyCubemap
 
             temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             var buffer = new byte[1024 * 1024];
-            using (var source = File.OpenRead(Path.Combine(data, "sharedassets2.assets.resS")))
+            using (var source = File.OpenRead(Path.Combine(data, sourceName)))
             using (var target = File.Open(temporary, FileMode.CreateNew))
             {
                 for (int face = 0; face < FaceObjects.Length; face++)
@@ -173,11 +208,12 @@ internal static class StockGalaxyCubemap
                              StringComparison.OrdinalIgnoreCase);
     }
 
-    static GraphicsFormat IdentifyStockFaces(GameObject skybox)
+    static GraphicsFormat IdentifyStockFaces(GameObject skybox, out TextureFormat faceFormat)
     {
         const int AllFaces = 0x3f;
         int seen = 0;
         var format = GraphicsFormat.None;
+        faceFormat = FaceFormat;
         foreach (var renderer in skybox.GetComponentsInChildren<Renderer>(true))
         {
             int face = Array.IndexOf(FaceObjects, renderer.name);
@@ -187,9 +223,17 @@ internal static class StockGalaxyCubemap
             var texture = material == null ? null : material.mainTexture as Texture2D;
             int bit = 1 << face;
             bool persistent = texture != null && (bool)Persistent.Invoke(null, new object[] { texture });
-            if ((seen & bit) != 0 || !persistent || texture.name != FaceTextures[face] ||
+#if KOE_RETOOLED_STABLE_SKYBOX
+            if (seen == 0 && texture != null) faceFormat = texture.format;
+            bool expectedFace = texture != null &&
+                ((faceFormat == TextureFormat.BC7 && texture.name == FaceTextures[face]) ||
+                 (faceFormat == TextureFormat.BC6H && texture.name == FaceTextures[face].Replace("GalaxyTex_", "GalaxyTexHdr_")));
+#else
+            bool expectedFace = texture != null && texture.name == FaceTextures[face];
+#endif
+            if ((seen & bit) != 0 || !persistent || !expectedFace ||
                 texture.width != Width || texture.height != Width || texture.mipmapCount != MipCount ||
-                texture.format != FaceFormat || (seen != 0 && texture.graphicsFormat != format))
+                texture.format != faceFormat || (seen != 0 && texture.graphicsFormat != format))
             {
                 Debug.Log("[SOE Parallax] Stock cubemap face " + renderer.name + " unresolved: " +
                           (texture == null ? "missing" : texture.name + " " + texture.width + "x" + texture.height +
