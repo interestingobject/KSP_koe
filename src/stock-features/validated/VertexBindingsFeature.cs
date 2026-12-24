@@ -21,7 +21,8 @@ public static class VertexBindingsFeature
 
     public static string Install()
     {
-        if (IntPtr.Size != 8 || SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D11)
+        if (Application.platform != RuntimePlatform.WindowsPlayer || IntPtr.Size != 8 ||
+            SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D11)
             return "Requires D3D11 x64";
         var folder = Path.GetDirectoryName(typeof(VertexBindingsFeature).Assembly.Location);
         var module = LoadLibrary(Path.Combine(folder, "SoeVertexBindings.dll"));

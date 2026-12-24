@@ -22,7 +22,7 @@ namespace Soe.Menu
             }
         }
 
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
         [DllImport("kernel32.dll", ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool IsProcessorFeaturePresent(uint feature);
@@ -79,7 +79,7 @@ namespace Soe.Menu
                 return false;
             var affine = new Affine(matrix);
             Vector3 low, high;
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
             var kernel = native;
             if (kernel != null && source.Length >= 32)
             {

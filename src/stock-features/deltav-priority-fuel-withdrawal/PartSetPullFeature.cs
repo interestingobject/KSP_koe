@@ -16,6 +16,12 @@ public static class PartSetPullFeature
     static string proof;
     static long verifiedRequests, verifiedAmounts, applied, measured, ticks;
     [ThreadStatic] static uint calls;
+#if KOE_RETOOLED
+    static MethodInfo transferMethod;
+    static MethodInfo densityGetter;
+    static uint ownershipProbes;
+    static bool inlineSafe;
+#endif
 
     struct State
     {
@@ -30,6 +36,13 @@ public static class PartSetPullFeature
             new[] { typeof(Part), typeof(PartSet.ResourcePrioritySet), typeof(double), typeof(bool), typeof(bool), typeof(bool) });
         var transfer = AccessTools.DeclaredMethod(typeof(Part), "TransferResource",
             new[] { typeof(PartResource), typeof(double), typeof(Part), typeof(bool) });
+#if KOE_RETOOLED
+        if (!Soe.Menu.MethodContract.Matches(target, "A0826A3E0550192D7B8400E807E21F15C4F09FBEDB27FFBECA935401E064C5AE") ||
+            !Soe.Menu.MethodContract.Matches(transfer, "6D39089F5CA9BCBBDE36A46A2277ED52436CC8C1E8D702F37C7E9E2FB2E0ED0D"))
+            return "Requires the reviewed Retooled simulated fuel processing";
+        transferMethod = transfer;
+        densityGetter = AccessTools.PropertyGetter(typeof(PartResourceDefinition), "density");
+#endif
         foreach (var entry in new[] { target, transfer })
             if (entry == null || Harmony.GetPatchInfo(entry) != null) return "Stock fuel processing unavailable or owned";
         if (Convert.ToInt32(Enum.Parse(typeof(PartResource.FlowMode), "None")) != 0 ||
@@ -122,7 +135,14 @@ public static class PartSetPullFeature
     {
         result = 0.0;
         if (!Eligible(requester, resources, demand, priority, pulling, simulated) || proof != null) return false;
+#if KOE_RETOOLED
+        if ((ownershipProbes++ & 1023) == 0)
+            inlineSafe = densityGetter != null && Harmony.GetPatchInfo(transferMethod) == null &&
+                Harmony.GetPatchInfo(densityGetter) == null;
+        result = PartSetPullMath.ProcessPriority(requester, resources, demand, inlineSafe);
+#else
         result = PartSetPullMath.ProcessPriority(requester, resources, demand, true);
+#endif
         return true;
     }
 

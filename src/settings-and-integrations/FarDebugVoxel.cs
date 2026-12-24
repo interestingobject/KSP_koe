@@ -1,5 +1,5 @@
 using System;
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Soe.Menu
 {
-#if !KOE_RETOOLED
+#if !KOE_RETOOLED || KOE_RETOOLED_STABLE_FAR
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public sealed class FarDebugVoxelStartup : MonoBehaviour
     {
@@ -28,7 +28,7 @@ namespace Soe.Menu
 
     internal static class FarDebugVoxel
     {
-#if KOE_RETOOLED
+#if KOE_RETOOLED && !KOE_RETOOLED_STABLE_FAR
         internal static string UnavailableReason { get { return "Requires the reviewed FAR voxel build on KSP 1.12.5."; } }
         internal static string RunningStatus { get { return null; } }
 #else
@@ -104,9 +104,22 @@ namespace Soe.Menu
                 .FirstOrDefault(m => m.Name == "<.ctor>b__0");
             var pool = assembly.GetType("FerramAerospaceResearch.FARThreading.VoxelizationThreadpool");
             dispatch = pool == null ? null : AccessTools.DeclaredMethod(pool, "RunOnMainThread", new[] { typeof(Action) });
-            if (dispatch == null || !MethodContract.Matches(constructor, ConstructorContract) ||
-                !MethodContract.Matches(closure, CreateContract) || !MethodContract.Matches(visualize, VisualizeContract) ||
-                !MethodContract.Matches(clear, ClearContract))
+            bool reviewed = MethodContract.Matches(constructor, ConstructorContract) &&
+                MethodContract.Matches(closure, CreateContract) && MethodContract.Matches(visualize, VisualizeContract) &&
+                MethodContract.Matches(clear, ClearContract);
+#if KOE_RETOOLED_STABLE_FAR
+            // FAR 0.17.0.13 still creates its debug mesh in the constructor,
+            // but visualization now uses the revised DebugVoxel builder.
+            reviewed |= MethodContract.Matches(constructor, "F539547E76C3A75C54D1A3EDB73BC6CAA8A1519DF0CE0BD2B60713D9AE58C373") &&
+                MethodContract.Matches(closure, "A3D13179BA48B840DB7F4B4393DE74ED9B167C08BD2808013C861BD14580BA1B") &&
+                MethodContract.Matches(visualize, "D40E7DE73DC6FEE9FD9BE35A4B998D319C5B83635E961B87CD218CE8AA69E643") &&
+                MethodContract.Matches(clear, "F22686628183323F73336FD5755B5B34EFB2C103FC1B0527305FDAC137DF3CD0");
+            reviewed |= MethodContract.Matches(constructor, "10FF7BCB250855D13FFF756C7AF4FBA950AA1A052815337877B9E9F62D075FE9") &&
+                MethodContract.Matches(closure, "A3D13179BA48B840DB7F4B4393DE74ED9B167C08BD2808013C861BD14580BA1B") &&
+                MethodContract.Matches(visualize, "9CAC0EAC2F625EF77B0DB8AE97DB88DCAC89E268EAEF032F5630F65C37C97813") &&
+                MethodContract.Matches(clear, "F3F346983216B7056FACA41EBAC63DACCD0E3E2B279D7BADC15F30E8D815C94E");
+#endif
+            if (dispatch == null || !reviewed)
             {
                 unavailable = "Requires the reviewed FAR debug voxel lifecycle.";
                 return null;

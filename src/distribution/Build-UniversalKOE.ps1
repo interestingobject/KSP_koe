@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)][string] $Stock,
     [Parameter(Mandatory)][string] $Retooled,
+    [string] $RetooledStable,
     [Parameter(Mandatory)][string] $StockManaged,
     [Parameter(Mandatory)][string] $Output
 )
@@ -9,6 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Stock = (Resolve-Path -LiteralPath $Stock).Path
 $Retooled = (Resolve-Path -LiteralPath $Retooled).Path
+if ($RetooledStable) { $RetooledStable = (Resolve-Path -LiteralPath $RetooledStable).Path }
 $StockManaged = (Resolve-Path -LiteralPath $StockManaged).Path
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 if (Test-Path -LiteralPath $Output) { throw "Output already exists: $Output" }
@@ -44,6 +46,7 @@ function Add-RuntimeFiles([string] $Source, [string] $Name) {
 
 Add-RuntimeFiles $Stock '1.12.5'
 Add-RuntimeFiles $Retooled 'Retooled-1.13'
+if ($RetooledStable) { Add-RuntimeFiles $RetooledStable 'Retooled-1.13-Stable' }
 
 # GameDatabase and other mods discover these compatibility files by their original URLs.
 foreach ($folder in 'Compatibility', 'mod', 'licenses') {

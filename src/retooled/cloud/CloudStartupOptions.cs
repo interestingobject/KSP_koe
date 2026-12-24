@@ -57,7 +57,8 @@ namespace Soe.Menu
             var supported = RetooledRuntime.IsSupportedVersion(Versioning.version_major,
                 Versioning.version_minor, Application.unityVersion) &&
                 Application.unityVersion == "6000.7.0b11" &&
-                RetooledRuntime.IsReviewedManagedAssembly(typeof(Versioning).Assembly);
+                (RetooledRuntime.IsReviewedManagedAssembly(typeof(Versioning).Assembly) ||
+                 RetooledRuntime.IsStableDistribution(typeof(Versioning).Assembly));
 #if !KOE_RETOOLED_CLOUD_VISUAL
             if (supported) Debug.Log("[KOE Retooled Cloud] Managed patches enabled for compatible dependencies.");
 #endif

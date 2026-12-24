@@ -37,7 +37,13 @@ public sealed class PlanetRingMemory : MonoBehaviour
             yield break;
         }
         string root = Path.Combine(KSPUtil.ApplicationRootPath, "GameData");
+#if KOE_RETOOLED
+        if (!Directory.Exists(Path.Combine(root, TextureRoot))) yield break;
+        string plugins = Path.GetDirectoryName(typeof(PlanetRingMemory).Assembly.Location);
+        string directory = Path.Combine(Path.GetDirectoryName(plugins), "PluginData", "RingTiles");
+#else
         string directory = Path.Combine(root, "KerbalOverEngineering", "PluginData", "RingTiles");
+#endif
         var index = Path.Combine(directory, "rings.tsv");
         if (!File.Exists(index))
         {

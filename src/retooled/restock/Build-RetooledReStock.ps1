@@ -15,7 +15,9 @@ $references = @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'netstandard.dl
 $references += '/reference:' + $Harmony
 $sources = @(
     (Join-Path $PSScriptRoot 'RetooledReStock.cs'),
-    (Join-Path $PSScriptRoot '../RetooledRuntime.cs')
+    (Join-Path $PSScriptRoot '../RetooledRuntime.cs'),
+    (Join-Path $PSScriptRoot '../RetooledStableContract.cs'),
+    (Join-Path $PSScriptRoot '../../settings-and-integrations/MethodContract.cs')
 )
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Output) | Out-Null

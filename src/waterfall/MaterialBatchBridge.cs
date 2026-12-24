@@ -20,6 +20,9 @@ namespace WaterfallWork
 #if KOE_RETOOLED
         private const string PlayerHash = "8E33ED70CCA9EB190273F33723E49FBCFA19687F46352D7383ED32F847E62C11";
         private const string CoreHash = "E9C4598DD40CB248BDC8F357803BB9C39CB69E865E41477E76A2B987A7FABF06";
+        // Stable 1.13.0 keeps the same native player and Mono runtime. The
+        // injected material setter and cached-pointer accessor also match RC41.
+        private const string StableCoreHash = "E19CAFF18612CC4B57E46CB8A6EF9875CAEF0A0FA906C78DD9BA7A5E5045B74C";
         private const string MonoHash = "ABF482A21DA539375E32256F7694085D347DD7B25DAE741C1FDAE7345D6B6BB2";
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int Bind(IntPtr method);
@@ -44,7 +47,8 @@ namespace WaterfallWork
 #if KOE_RETOOLED
             string mono = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
                 "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll");
-            if (!Matches(typeof(Material).Assembly.Location, CoreHash) || !Matches(mono, MonoHash))
+            string core = Digest(typeof(Material).Assembly.Location);
+            if ((core != CoreHash && core != StableCoreHash) || !Matches(mono, MonoHash))
                 throw new InvalidOperationException("The Unity material bindings or Mono runtime have changed.");
             var injected = typeof(Material).GetMethod("SetFloatImpl_Injected", BindingFlags.Static | BindingFlags.NonPublic,
                 null, new[] { typeof(IntPtr), typeof(int), typeof(float) }, null);
@@ -83,9 +87,14 @@ namespace WaterfallWork
 
         private static bool Matches(string path, string expected)
         {
+            return Digest(path) == expected;
+        }
+
+        private static string Digest(string path)
+        {
             using (var stream = File.OpenRead(path))
             using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") == expected;
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
         }
 
 #if KOE_RETOOLED

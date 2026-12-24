@@ -68,7 +68,8 @@ namespace FireflyIdleFix
 
         internal static bool Bind(Harmony harmony)
         {
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11)
+            if (Application.platform != RuntimePlatform.WindowsPlayer ||
+                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11)
                 return false;
 #if KOE_RETOOLED
             if (GetModuleHandleW("renderdoc.dll") != IntPtr.Zero)

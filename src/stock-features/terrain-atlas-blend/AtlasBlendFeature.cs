@@ -18,6 +18,14 @@ public static class AtlasBlendFeature
         var target = AccessTools.DeclaredMethod(typeof(CBTextureAtlasSO), "GetPixelCBTextureAtlasPoint", coordinates);
         var setup = AccessTools.DeclaredMethod(typeof(MapSO), "ConstructBilinearCoords", coordinates);
         var round = AccessTools.DeclaredMethod(typeof(Mathf), "RoundToInt", new[] { typeof(float) });
+#if KOE_RETOOLED
+        var pixel = AccessTools.DeclaredMethod(typeof(MapSO), "GetPixelColor32", new[] { typeof(int), typeof(int) });
+        if (!Soe.Menu.MethodContract.Matches(target, "AF46FC3DE88DC34E2062F6F717F5F2C7F9A8C77651E583FC8D08416846233AFF") ||
+            !Soe.Menu.MethodContract.Matches(setup, "EA82AFB14DAEBD09826781F1073EDE3076D3A7B3D29A969F4FEB6491AB630911") ||
+            !Soe.Menu.MethodContract.Matches(pixel, "0058DBAEE7D656AE43BDB32CAF2DF7F3084D8DB442EC7CC1BC45BD564477CCFB") ||
+            Harmony.GetPatchInfo(setup) != null || Harmony.GetPatchInfo(pixel) != null)
+            return "Requires the reviewed Retooled terrain atlas methods";
+#endif
         if (target == null || setup == null || round == null ||
             Harmony.GetPatchInfo(target) != null || Harmony.GetPatchInfo(round) != null)
             return "Stock atlas blending or rounding is unavailable or already patched";
